@@ -64,7 +64,7 @@ def recite(name, ayahs):
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", f"{name}.wav")
     time.sleep(3); shot(f"{name}_0_loading")
     # no reading of the screen while it listens: that takes the processor the engine needs, and the reaction time with it
-    time.sleep(25); shot(f"{name}_1_reciting"); time.sleep(30)
+    time.sleep(25); shot(f"{name}_1_reciting"); time.sleep(6); shot(f"{name}_1_reciting_later"); time.sleep(24)
     wait_for("words heard", 90); time.sleep(1); shot(f"{name}_2_result")
     text = screen()
     print(name, re.findall(r'text="([^"]*(?:heard|check|reaction|\?|like)[^"]*)"', text))
@@ -91,11 +91,12 @@ tap("Share this recitation"); time.sleep(4); shot("share")
 check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
 adb("shell", "input", "keyevent", "BACK")
 
-adb("shell", "cmd", "uimode", "night", "yes")
+# at night, and with letters so large that the surah no longer fits: the line being read has to stay on the screen (see the screenshots)
+adb("shell", "cmd", "uimode", "night", "yes"); adb("shell", "settings", "put", "system", "font_scale", "1.5")
 text = recite("skipped", AYAHS[:6] + AYAHS[7:])
 check("ayah 7 skipped: 37 words heard", "37 of 40 words heard" in text)
 check("ayah 7 skipped: it says so", "Skipped?" in text and "Ayah 7" in text)
-adb("shell", "cmd", "uimode", "night", "no")
+adb("shell", "cmd", "uimode", "night", "no"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
 
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
