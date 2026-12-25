@@ -91,12 +91,12 @@ tap("Share this recitation"); time.sleep(4); shot("share")
 check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
 adb("shell", "input", "keyevent", "BACK")
 
-# at night, and with letters so large that the surah no longer fits: the line being read has to stay on the screen (see the screenshots)
-adb("shell", "cmd", "uimode", "night", "yes"); adb("shell", "settings", "put", "system", "font_scale", "1.5")
+# at night, and on a screen too small for the whole surah: the line being read has to stay in view (see the screenshots)
+adb("shell", "cmd", "uimode", "night", "yes"); adb("shell", "wm", "density", "560")
 text = recite("skipped", AYAHS[:6] + AYAHS[7:])
 check("ayah 7 skipped: 37 words heard", "37 of 40 words heard" in text)
 check("ayah 7 skipped: it says so", "Skipped?" in text and "Ayah 7" in text)
-adb("shell", "cmd", "uimode", "night", "no"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
+adb("shell", "cmd", "uimode", "night", "no"); adb("shell", "wm", "density", "reset")
 
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
