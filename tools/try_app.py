@@ -49,12 +49,15 @@ def check(what, ok):
     if not ok: failed.append(what)
 
 
-def recite(name, skip=None):
-    """Plays one take to the app and returns everything on its result screen."""
-    parts = [f"ayahs/{a}" for a in sorted(os.listdir("ayahs")) if a.endswith(".mp3") and a != f"093{skip or 0:03}.mp3"]
+def join(parts, out, filters=""):
     inputs = [x for p in parts for x in ("-i", p)]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", f"concat=n={len(parts)}:v=0:a=1", "-ac", "1", "-ar", "16000",
-                    "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "pcm_s16le", f"{name}.wav"], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", filters or f"concat=n={len(parts)}:v=0:a=1", "-ac", "1", "-ar", "16000",
+                    "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "pcm_s16le", out], check=True)
+
+
+def recite(name, ayahs):
+    """Plays one take to the app and returns everything on its result screen."""
+    join(ayahs, f"{name}.wav")
     adb("push", f"{name}.wav", "/data/local/tmp/")
     adb("shell", f"cat /data/local/tmp/{name}.wav | run-as {APP} sh -c 'mkdir -p files; cat > files/{name}.wav'")
     adb("shell", "am", "force-stop", APP); calm()
@@ -64,7 +67,7 @@ def recite(name, skip=None):
     time.sleep(25); shot(f"{name}_1_reciting"); time.sleep(30)
     wait_for("words heard", 90); time.sleep(1); shot(f"{name}_2_result")
     text = screen()
-    print(name, re.findall(r'text="([^"]*(?:heard|check|reaction|\?)[^"]*)"', text))
+    print(name, re.findall(r'text="([^"]*(?:heard|check|reaction|\?|like)[^"]*)"', text))
     return text
 
 
@@ -73,14 +76,23 @@ urllib.request.urlretrieve(AUDIO, "ayahs.zip"); zipfile.ZipFile("ayahs.zip").ext
 print(adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk").decode())
 adb("logcat", "-c")
 
-text = recite("clean")
+AYAHS = [f"ayahs/093{a:03}.mp3" for a in range(1, 12)]
+text = recite("clean", AYAHS)
 check("a good recitation: every word heard", "40 of 40 words heard" in text)
 check("a good recitation: nothing to check", "Nothing to check." in text)
 slowest = re.search(r"on this phone: ([\d.]+) s", text)
 check("it keeps up with the reciter", bool(slowest) and float(slowest[1]) < 3)
 
+# ayah 9 with the last word of ayah 10: tanhar for taqhar
+join([AYAHS[8], AYAHS[9]], "wrong.wav", "[0]atrim=0:2.235[a];[1]atrim=3.984[b];[a][b]concat=v=0:a=1")
+text = recite("wrong_word", AYAHS[:8] + ["wrong.wav"] + AYAHS[9:])
+check("a wrong word in ayah 9: it says so, and nothing else", text.count('?"') == 1 and "Different word?" in text and "Ayah 9" in text)
+tap("Share this recitation"); time.sleep(4); shot("share")
+check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
+adb("shell", "input", "keyevent", "BACK")
+
 adb("shell", "cmd", "uimode", "night", "yes")
-text = recite("skipped", skip=7)
+text = recite("skipped", AYAHS[:6] + AYAHS[7:])
 check("ayah 7 skipped: 37 words heard", "37 of 40 words heard" in text)
 check("ayah 7 skipped: it says so", "Skipped?" in text and "Ayah 7" in text)
 adb("shell", "cmd", "uimode", "night", "no")

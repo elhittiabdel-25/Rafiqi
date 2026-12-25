@@ -1,6 +1,10 @@
 package com.ael.rafiqi
 
+import android.annotation.SuppressLint
 import android.app.Application
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
 import androidx.compose.runtime.getValue
@@ -9,12 +13,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.tilawa.Passage
-import dev.tilawa.SessionPolicy
 import dev.tilawa.Tilawa
 import dev.tilawa.TilawaEvent
 import dev.tilawa.TilawaException
 import dev.tilawa.TilawaOptions
 import dev.tilawa.TilawaSession
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -50,6 +54,9 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** Completed to end the recitation in progress, even while its microphone is still opening. */
     private var ending = CompletableDeferred<Unit>()
 
+    /** The last recitation, to share it. shortcut: in memory, 2 MB a minute; write it to a file if recitations get long. */
+    private val sound = ByteArrayOutputStream()
+
     init { load() }
 
     fun load() {
@@ -59,7 +66,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
             try {
                 Os.setenv("ORT_DISABLE_TELEMETRY", "1", true) // ONNX Runtime, which runs the model, reports its use to Microsoft otherwise
                 withContext(Dispatchers.IO) { unpackEngine(getApplication()) }
-                tilawa = Tilawa.create(getApplication(), TilawaOptions(telemetry = false))
+                // The word verifier belongs to the engine's own checks, which Rafiqi's take the place of (tilawa-embedded.js).
+                tilawa = Tilawa.create(getApplication(), TilawaOptions(tier = "full", telemetry = false, extra = mapOf("wordVerifier" to false)))
                 state = State.Ready
             } catch (e: TilawaException) {
                 fail(e)
@@ -87,19 +95,18 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var session: TilawaSession? = null
             try {
-                session = engine.startMemorization(Passage(SURAH, 1, AYAHS.size), POLICY)
+                session = engine.startMemorization(Passage(SURAH, 1, AYAHS.size))
                 val following = launch(start = CoroutineStart.UNDISPATCHED) { follow(session) }
-                val microphone = if (clip == null) session.listen() else null
-                startedAt = SystemClock.elapsedRealtime()
-                state = State.Listening
-                if (clip == null) ending.await() else session.play(clip)
+                if (clip == null) record(session) else play(session, clip)
                 state = State.Finishing
-                microphone?.stop() ?: session.end() // lets the last words through and settles the open alerts
+                session.end() // lets the last words through and judges them
                 following.join()
             } catch (e: TilawaException) {
-                problem = problem ?: if (e.name == "MicrophoneError") "The microphone is not available. Another app may be using it." else e.message
+                problem = problem ?: e.message
+            } catch (e: IOException) {
+                problem = e.message
             } finally {
-                session?.dispose() // closes the microphone too
+                session?.dispose()
             }
             done = problem == null || take.heard.isNotEmpty()
             state = State.Ready
@@ -113,11 +120,73 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     private suspend fun follow(session: TilawaSession) = try {
         session.events.collect { e ->
             take += e
-            if (e is TilawaEvent.Position) slowestMs = maxOf(slowestMs, SystemClock.elapsedRealtime() - startedAt - e.timeMs)
+            if (e is TilawaEvent.Position && e.state == "locked" && state == State.Listening) slowestMs = maxOf(slowestMs, SystemClock.elapsedRealtime() - startedAt - e.timeMs)
         }
     } catch (e: TilawaException) {
         problem = e.message
         stop()
+    }
+
+    private fun begin() {
+        sound.reset()
+        startedAt = SystemClock.elapsedRealtime()
+        state = State.Listening
+    }
+
+    @SuppressLint("MissingPermission") // the screen asks for it before it calls start()
+    private suspend fun record(session: TilawaSession) {
+        val format = AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
+        // VOICE_RECOGNITION: the sound as it is, without noise suppression. The buffer holds 10 s for a phone that falls behind.
+        val microphone = try {
+            AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION).setAudioFormat(format).setBufferSizeInBytes(20 * RATE).build()
+        } catch (_: UnsupportedOperationException) { throw IOException(BUSY) }
+        try {
+            microphone.startRecording()
+            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException(BUSY)
+            begin()
+            val samples = ShortArray(10 * RATE)
+            do {
+                val last = ending.isCompleted
+                val count = withContext(Dispatchers.IO) {
+                    val n = microphone.read(samples, 0, RATE / 10) // waits for 100 ms of sound...
+                    if (n <= 0) n else n + maxOf(0, microphone.read(samples, n, samples.size - n, AudioRecord.READ_NON_BLOCKING)) // ...then takes all there is
+                }
+                if (count <= 0) throw IOException(BUSY)
+                hear(session, samples.copyOf(count))
+            } while (!last)
+        } finally {
+            microphone.release()
+        }
+    }
+
+    /** A 16 kHz mono WAV, as fast as it was spoken. */
+    private suspend fun play(session: TilawaSession, wav: File) {
+        val bytes = ByteBuffer.wrap(wav.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.position(HEADER)
+        val pcm = bytes.asShortBuffer()
+        begin()
+        while (pcm.hasRemaining() && !ending.isCompleted) {
+            val due = minOf(((SystemClock.elapsedRealtime() - startedAt) * RATE / 1000).toInt() - pcm.position(), pcm.remaining())
+            if (due < RATE / 10 && due < pcm.remaining()) delay(20) else hear(session, ShortArray(due).also { pcm.get(it) })
+        }
+    }
+
+    private suspend fun hear(session: TilawaSession, samples: ShortArray) {
+        val bytes = ByteBuffer.allocate(2 * samples.size).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.asShortBuffer().put(samples)
+        sound.write(bytes.array())
+        session.pushAudio(FloatArray(samples.size) { samples[it] / 32768f })
+    }
+
+    /** The last recitation as a WAV file that can be shared. */
+    fun recording(): File {
+        val header = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(HEADER - 8 + sound.size()).put("WAVEfmt ".toByteArray())
+            .putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(2 * RATE).putShort(2).putShort(16).put("data".toByteArray()).putInt(sound.size())
+        val file = File(getApplication<Application>().cacheDir, "shared/Rafiqi Ad-Duha.wav")
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { it.write(header.array()); sound.writeTo(it) }
+        return file
     }
 
     override fun onCleared() {
@@ -126,15 +195,9 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        /**
-         * Skipped, swapped and added words are always checked. These are the sounds checked with them. Left out on purpose:
-         * "madd_natural" and "consonant_other", which raised most of the false alarms on good reciters (README, "How well it
-         * hears"), and the tajweed classes, not tested yet.
-         */
-        val SOUNDS = listOf("short_vowel", "long_vowel", "vowel_length", "missing_shadda") +
-            listOf("h_ha", "ain_hamza", "sad_sin", "dad_dal", "ta_ta", "qaf_kaf", "dhal_zay", "tha_sin", "zha_dhal", "kha_ha", "shin_sin").map { "consonant_$it" }
-
-        val POLICY = SessionPolicy(SessionPolicy.Confirm.AfterNextWord, pronunciation = SessionPolicy.Pronunciation.Only(SOUNDS))
+        const val RATE = 16_000
+        const val HEADER = 44
+        const val BUSY = "The microphone is not available. Another app may be using it."
     }
 }
 
@@ -147,6 +210,7 @@ private fun unpackEngine(app: Application) {
     val version = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime.toString()
     val stamp = File(folder, "unpacked")
     if (stamp.exists() && stamp.readText() == version) return
+    folder.deleteRecursively() // the files of an older version
     for ((asset, name) in ENGINE_FILES) {
         val file = File(folder, name)
         file.parentFile!!.mkdirs()
@@ -156,20 +220,6 @@ private fun unpackEngine(app: Application) {
 }
 
 private val ENGINE_FILES = mapOf(
-    "stream.onnx" to "tilawa-v6-lite-int8@2/model.onnx",
-    "verifier.onnx" to "tilawa-v6-verifier-int8@2/verifier.onnx",
-    "reference.json" to "reference/ref-v6-45.json",
+    "model.onnx" to "tilawa-v3-full-c16-l256-int8@1/model.onnx",
+    "reference.json" to "reference/ref-v3.json",
 )
-
-/** A 16 kHz mono WAV, pushed as fast as it would be spoken. */
-private suspend fun TilawaSession.play(wav: File) = withContext(Dispatchers.Default) {
-    val bytes = ByteBuffer.wrap(wav.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-    bytes.position(44) // past the header
-    val pcm = bytes.asShortBuffer()
-    var due = SystemClock.elapsedRealtime()
-    while (pcm.hasRemaining() && !isEnded) {
-        pushAudio(FloatArray(minOf(1_600, pcm.remaining())) { pcm.get() / 32768f })
-        due += 100
-        delay(due - SystemClock.elapsedRealtime())
-    }
-}

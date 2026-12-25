@@ -1,6 +1,8 @@
 package com.ael.rafiqi
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -51,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -73,6 +79,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.ael.rafiqi.Reciter.State
 import dev.tilawa.WordRef
 import java.io.File
@@ -207,9 +214,14 @@ private fun Surah(take: Take, listening: Boolean) {
     }
     val patches = listOfNotNull(take.at?.takeIf { listening }?.let { listOf(it) to colors.primaryContainer }) + alerts.map { it.words to it.background() }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(take.at) { // the line being read stays on the screen, with the next one under it
+        val line = take.at?.let { layout?.getBoundingBox(places.getValue(it).first) }
+        if (listening && line != null) view.bringIntoView(line.copy(bottom = line.bottom + line.height))
+    }
     Text(
         text,
-        Modifier.fillMaxWidth().drawBehind { layout?.let { for ((words, color) in patches) patch(it, words.map { w -> places.getValue(w) }, color) } },
+        Modifier.fillMaxWidth().bringIntoViewRequester(view).drawBehind { layout?.let { for ((words, color) in patches) patch(it, words.map { w -> places.getValue(w) }, color) } },
         inlineContent = AYAHS.indices.associate { "${it + 1}" to ayahNumber(it + 1) },
         onTextLayout = { layout = it },
         style = TextStyle(fontFamily = Quran, fontSize = 30.sp, lineHeight = 64.sp, textAlign = TextAlign.Center, textDirection = TextDirection.Rtl),
@@ -252,6 +264,10 @@ private fun Result(reciter: Reciter) {
             Column {
                 Text(alert.label, color = alert.color(), style = MaterialTheme.typography.titleMedium)
                 Text("Ayah ${alert.words.first().ayah}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                if (alert.heard.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sounded like ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Arabic(alert.heard, 18, colors.onSurfaceVariant, Modifier)
+                }
             }
             Arabic(alert.words.joinToString(" ") { AYAHS[it.ayah - 1][it.word - 1] }, 24, alert.color(), Modifier.weight(1f).padding(start = 16.dp), TextAlign.Right)
         }
@@ -259,8 +275,20 @@ private fun Result(reciter: Reciter) {
             "Slowest reaction on this phone: ${String.format(Locale.ROOT, "%.1f", reciter.slowestMs / 1000f)} s",
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
+        val context = LocalContext.current
+        OutlinedButton({ context.share(reciter.recording()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+            Text("Share this recitation", color = colors.onBackground)
+        }
     }
 }
+
+private fun Context.share(recording: File) = startActivity(
+    Intent.createChooser(
+        Intent(Intent.ACTION_SEND).setType("audio/wav").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this, "$packageName.shared", recording)),
+        null,
+    ),
+)
 
 @Composable
 private fun Arabic(text: String, size: Int, color: Color, modifier: Modifier, align: TextAlign = TextAlign.Center) = Text(
@@ -273,7 +301,7 @@ private fun Credits() {
     val link = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
     Text(
         buildAnnotatedString {
-            append("Your voice stays on this phone. Quran text: ")
+            append("Your voice stays on this phone unless you share it. Quran text: ")
             withLink(LinkAnnotation.Url("https://tanzil.net", link)) { append("Tanzil Project") }
             append(". Listening: ")
             withLink(LinkAnnotation.Url("https://tilawa.dev", link)) { append("Tilawa") }
@@ -284,17 +312,13 @@ private fun Credits() {
     )
 }
 
-private val Alert.isWord get() = kind in setOf("omitted_word", "skipped_passage", "wrong_word", "added_word")
+private val Alert.isWord get() = kind != "vowel"
 
 private val Alert.label
     get() = when (kind) {
-        "omitted_word" -> "Left out?"
-        "skipped_passage" -> "Skipped?"
-        "wrong_word" -> "Different word?"
-        "added_word" -> "Extra word near here?"
-        "short_vowel", "long_vowel", "vowel_length" -> "Vowel?"
-        "missing_shadda" -> "Shadda?"
-        else -> "Letter?"
+        "left_out" -> if (words.size == 1) "Left out?" else "Skipped?"
+        "word" -> "Different word?"
+        else -> "Vowel?"
     }
 
 @Composable

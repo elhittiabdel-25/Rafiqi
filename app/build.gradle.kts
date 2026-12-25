@@ -57,7 +57,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
-    implementation("dev.tilawa:tilawa-android:3.0.0")
+    implementation("dev.tilawa:tilawa-android:2.5.1")
     implementation(platform("androidx.compose:compose-bom:2025.10.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.11.0")
