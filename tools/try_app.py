@@ -1,0 +1,104 @@
+"""Recites Ad-Duha to the app on a running emulator, checks what it shows and takes screenshots (.github/workflows/try.yml)."""
+import os, re, subprocess, sys, time, urllib.request, zipfile
+
+APP = "com.ael.rafiqi"
+# Maher Al-Muaiqly's recitation, one file per ayah, from EveryAyah's mirror. Used here only, never shipped.
+AUDIO = "https://github.com/nihomaho9-ui/quran-medine-audio/releases/download/maher-128kbps-v1/093.zip"
+os.makedirs("screens", exist_ok=True)
+failed = []
+
+
+def adb(*args, **kw):
+    return subprocess.run(["adb", *args], capture_output=True, **kw).stdout
+
+
+def shot(name):
+    open(f"screens/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
+
+
+def screen():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    return adb("shell", "cat", "/sdcard/ui.xml").decode("utf8", "ignore")
+
+
+def wait_for(pattern, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        found = re.search(pattern, screen())
+        if found: return found
+        time.sleep(1)
+    print(f"never saw: {pattern}")
+
+
+def tap(text):
+    m = wait_for(rf'text="{text}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', 60)
+    if m: adb("shell", "input", "tap", str((int(m[1]) + int(m[3])) // 2), str((int(m[2]) + int(m[4])) // 2))
+
+
+def calm():
+    """A new emulator is busy with itself for minutes, which would count as slowness of the app."""
+    for _ in range(40):
+        idle, whole = (re.search(rf"(\d+)%{w}", adb("shell", "top", "-b", "-n", "1").decode()) for w in ("idle", "cpu"))
+        if idle and whole and int(idle[1]) > .8 * int(whole[1]): return
+        time.sleep(10)
+    print("the emulator never calmed down")
+
+
+def check(what, ok):
+    print("ok  " if ok else "FAIL", what)
+    if not ok: failed.append(what)
+
+
+def recite(name, skip=None):
+    """Plays one take to the app and returns everything on its result screen."""
+    parts = [f"ayahs/{a}" for a in sorted(os.listdir("ayahs")) if a.endswith(".mp3") and a != f"093{skip or 0:03}.mp3"]
+    inputs = [x for p in parts for x in ("-i", p)]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", f"concat=n={len(parts)}:v=0:a=1", "-ac", "1", "-ar", "16000",
+                    "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "pcm_s16le", f"{name}.wav"], check=True)
+    adb("push", f"{name}.wav", "/data/local/tmp/")
+    adb("shell", f"cat /data/local/tmp/{name}.wav | run-as {APP} sh -c 'mkdir -p files; cat > files/{name}.wav'")
+    adb("shell", "am", "force-stop", APP); calm()
+    adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", f"{name}.wav")
+    time.sleep(3); shot(f"{name}_0_loading")
+    # no reading of the screen while it listens: that takes the processor the engine needs, and the reaction time with it
+    time.sleep(25); shot(f"{name}_1_reciting"); time.sleep(30)
+    wait_for("words heard", 90); time.sleep(1); shot(f"{name}_2_result")
+    text = screen()
+    print(name, re.findall(r'text="([^"]*(?:heard|check|reaction|\?)[^"]*)"', text))
+    return text
+
+
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+urllib.request.urlretrieve(AUDIO, "ayahs.zip"); zipfile.ZipFile("ayahs.zip").extractall("ayahs")
+print(adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk").decode())
+adb("logcat", "-c")
+
+text = recite("clean")
+check("a good recitation: every word heard", "40 of 40 words heard" in text)
+check("a good recitation: nothing to check", "Nothing to check." in text)
+slowest = re.search(r"on this phone: ([\d.]+) s", text)
+check("it keeps up with the reciter", bool(slowest) and float(slowest[1]) < 3)
+
+adb("shell", "cmd", "uimode", "night", "yes")
+text = recite("skipped", skip=7)
+check("ayah 7 skipped: 37 words heard", "37 of 40 words heard" in text)
+check("ayah 7 skipped: it says so", "Skipped?" in text and "Ayah 7" in text)
+adb("shell", "cmd", "uimode", "night", "no")
+
+# the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
+def recording():
+    return b"running" in adb("shell", "cmd", "appops", "get", APP, "RECORD_AUDIO")
+
+
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
+wait_for("Tap the button", 60); tap("Start"); check("the microphone opens", bool(wait_for("Listening", 20)) and recording()); shot("microphone")
+tap("Stop"); check("silence: no words heard", bool(wait_for("0 of 40 words heard", 30))); shot("silence")
+check("Stop closes the microphone", not recording())
+tap("Recite again"); adb("shell", "input", "keyevent", "HOME"); time.sleep(8)
+check("leaving the app closes the microphone", not recording())
+
+log = adb("logcat", "-d").decode("utf8", "ignore")
+open("screens/log.txt", "w").write("\n".join(l for l in log.splitlines() if APP in l or "AndroidRuntime" in l))
+crash = re.findall(rf"Process: {APP}.*(?:\n.*AndroidRuntime.*){{0,15}}", log)
+check("no crash", not crash); print("\n".join(crash[:1]))
+sys.exit(bool(failed))
