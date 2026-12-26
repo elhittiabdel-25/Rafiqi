@@ -2,6 +2,7 @@ package com.ael.rafiqi
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -18,15 +19,16 @@ import dev.tilawa.TilawaEvent
 import dev.tilawa.TilawaException
 import dev.tilawa.TilawaOptions
 import dev.tilawa.TilawaSession
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,7 +41,11 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         private set
     var problem by mutableStateOf<String?>(null)
         private set
-    var take by mutableStateOf(Take())
+    /** The 114 surahs to choose from. */
+    var titles by mutableStateOf(emptyList<Title>())
+        private set
+    /** The surah on the screen and what was heard of it. */
+    var take by mutableStateOf<Take?>(null)
         private set
     /** True once a recitation has ended: its result stays up until the next one. */
     var done by mutableStateOf(false)
@@ -48,14 +54,22 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     var slowestMs by mutableStateOf(0L)
         private set
 
+    private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private var hidden by mutableStateOf(settings.getBoolean("hide", false))
+    /** Whether a word only shows once it was recited. */
+    var hide
+        get() = hidden
+        set(on) { hidden = on; settings.edit().putBoolean("hide", on).apply() }
+
     private var tilawa: Tilawa? = null
     private var startedAt = 0L
 
     /** Completed to end the recitation in progress, even while its microphone is still opening. */
     private var ending = CompletableDeferred<Unit>()
 
-    /** The last recitation, to share it. shortcut: in memory, 2 MB a minute; write it to a file if recitations get long. */
-    private val sound = ByteArrayOutputStream()
+    /** The last recitation as a 16 kHz mono WAV file, to share it. */
+    var recording = File("")
+        private set
 
     init { load() }
 
@@ -65,7 +79,11 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 Os.setenv("ORT_DISABLE_TELEMETRY", "1", true) // ONNX Runtime, which runs the model, reports its use to Microsoft otherwise
-                withContext(Dispatchers.IO) { unpackEngine(getApplication()) }
+                titles = withContext(Dispatchers.IO) {
+                    unpackEngine(getApplication())
+                    readTitles(getApplication<Application>().assets.open("surahs.tsv").reader().use { it.readText() })
+                }
+                show(titles[settings.getInt("surah", 93) - 1])
                 // The word verifier belongs to the engine's own checks, which Rafiqi's take the place of (tilawa-embedded.js).
                 tilawa = Tilawa.create(getApplication(), TilawaOptions(tier = "full", telemetry = false, extra = mapOf("wordVerifier" to false)))
                 state = State.Ready
@@ -77,6 +95,19 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Opens another surah. */
+    fun open(title: Title) {
+        if (state != State.Ready) return
+        settings.edit().putInt("surah", title.number).apply()
+        viewModelScope.launch { show(title) }
+    }
+
+    private suspend fun show(title: Title) {
+        take = null
+        done = false
+        take = Take(withContext(Dispatchers.IO) { readSurah(File(folder(getApplication()), "reference/ref-v3.json"), title) })
+    }
+
     private fun fail(e: Exception) {
         problem = "Rafiqi could not get ready to listen. (${e.message})"
         state = State.Failed
@@ -85,19 +116,20 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** Listens to the microphone until [stop], or to a [clip] when tools/try_app.py tries the app on an emulator. */
     fun start(clip: File? = null) {
         val engine = tilawa
-        if (state != State.Ready || engine == null) return
+        val surah = take?.surah
+        if (state != State.Ready || engine == null || surah == null) return
         state = State.Opening
         problem = null
-        take = Take()
+        take = Take(surah)
         done = false
         slowestMs = 0
         ending = CompletableDeferred()
         viewModelScope.launch {
             var session: TilawaSession? = null
             try {
-                session = engine.startMemorization(Passage(SURAH, 1, AYAHS.size))
+                session = engine.startMemorization(Passage(surah.title.number, 1, surah.ayahs.size))
                 val following = launch(start = CoroutineStart.UNDISPATCHED) { follow(session) }
-                if (clip == null) record(session) else play(session, clip)
+                keep(surah.title) { sound -> if (clip == null) record(session, sound) else play(session, sound, clip) }
                 state = State.Finishing
                 session.end() // lets the last words through and judges them
                 following.join()
@@ -108,7 +140,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
             } finally {
                 session?.dispose()
             }
-            done = problem == null || take.heard.isNotEmpty()
+            done = problem == null || take?.heard != 0
             state = State.Ready
         }
     }
@@ -119,7 +151,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
 
     private suspend fun follow(session: TilawaSession) = try {
         session.events.collect { e ->
-            take += e
+            take = take?.plus(e)
             if (e is TilawaEvent.Position && e.state == "locked" && state == State.Listening) slowestMs = maxOf(slowestMs, SystemClock.elapsedRealtime() - startedAt - e.timeMs)
         }
     } catch (e: TilawaException) {
@@ -128,13 +160,12 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     private fun begin() {
-        sound.reset()
         startedAt = SystemClock.elapsedRealtime()
         state = State.Listening
     }
 
     @SuppressLint("MissingPermission") // the screen asks for it before it calls start()
-    private suspend fun record(session: TilawaSession) {
+    private suspend fun record(session: TilawaSession, sound: RandomAccessFile) {
         val format = AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
         // VOICE_RECOGNITION: the sound as it is, without noise suppression. The buffer holds 10 s for a phone that falls behind.
         val microphone = try {
@@ -152,7 +183,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                     if (n <= 0) n else n + maxOf(0, microphone.read(samples, n, samples.size - n, AudioRecord.READ_NON_BLOCKING)) // ...then takes all there is
                 }
                 if (count <= 0) throw IOException(BUSY)
-                hear(session, samples.copyOf(count))
+                hear(session, sound, samples.copyOf(count))
             } while (!last)
         } finally {
             microphone.release()
@@ -160,33 +191,46 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     /** A 16 kHz mono WAV, as fast as it was spoken. */
-    private suspend fun play(session: TilawaSession, wav: File) {
+    private suspend fun play(session: TilawaSession, sound: RandomAccessFile, wav: File) {
         val bytes = ByteBuffer.wrap(wav.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         bytes.position(HEADER)
         val pcm = bytes.asShortBuffer()
         begin()
         while (pcm.hasRemaining() && !ending.isCompleted) {
             val due = minOf(((SystemClock.elapsedRealtime() - startedAt) * RATE / 1000).toInt() - pcm.position(), pcm.remaining())
-            if (due < RATE / 10 && due < pcm.remaining()) delay(20) else hear(session, ShortArray(due).also { pcm.get(it) })
+            if (due < RATE / 10 && due < pcm.remaining()) delay(20) else hear(session, sound, ShortArray(due).also { pcm.get(it) })
         }
     }
 
-    private suspend fun hear(session: TilawaSession, samples: ShortArray) {
+    private suspend fun hear(session: TilawaSession, sound: RandomAccessFile, samples: ShortArray) {
         val bytes = ByteBuffer.allocate(2 * samples.size).order(ByteOrder.LITTLE_ENDIAN)
         bytes.asShortBuffer().put(samples)
-        sound.write(bytes.array())
+        withContext(Dispatchers.IO) { sound.write(bytes.array()) }
         session.pushAudio(FloatArray(samples.size) { samples[it] / 32768f })
     }
 
-    /** The last recitation as a WAV file that can be shared. */
-    fun recording(): File {
-        val header = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN)
-        header.put("RIFF".toByteArray()).putInt(HEADER - 8 + sound.size()).put("WAVEfmt ".toByteArray())
-            .putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(2 * RATE).putShort(2).putShort(16).put("data".toByteArray()).putInt(sound.size())
-        val file = File(getApplication<Application>().cacheDir, "shared/Rafiqi Ad-Duha.wav")
-        file.parentFile!!.mkdirs()
-        file.outputStream().use { it.write(header.array()); sound.writeTo(it) }
-        return file
+    /** Writes what [listen] hears to a new [recording]. */
+    private suspend fun keep(title: Title, listen: suspend (RandomAccessFile) -> Unit) {
+        val folder = File(getApplication<Application>().cacheDir, "shared")
+        recording = File(folder, "Rafiqi ${title.number} ${title.name.replace("'", "")}.wav")
+        val sound = withContext(Dispatchers.IO) {
+            folder.deleteRecursively()
+            folder.mkdirs()
+            RandomAccessFile(recording, "rw").apply { write(ByteArray(HEADER)) }
+        }
+        try {
+            listen(sound)
+        } finally {
+            withContext(Dispatchers.IO + NonCancellable) {
+                val size = sound.length().toInt()
+                val header = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN)
+                header.put("RIFF".toByteArray()).putInt(size - 8).put("WAVEfmt ".toByteArray())
+                    .putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(2 * RATE).putShort(2).putShort(16).put("data".toByteArray()).putInt(size - HEADER)
+                sound.seek(0)
+                sound.write(header.array())
+                sound.close()
+            }
+        }
     }
 
     override fun onCleared() {
@@ -206,7 +250,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
  * the app never needs the internet. Copied again after each update of the app.
  */
 private fun unpackEngine(app: Application) {
-    val folder = File(app.noBackupFilesDir, "tilawa")
+    val folder = folder(app)
     val version = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime.toString()
     val stamp = File(folder, "unpacked")
     if (stamp.exists() && stamp.readText() == version) return
@@ -218,6 +262,8 @@ private fun unpackEngine(app: Application) {
     }
     stamp.writeText(version)
 }
+
+private fun folder(app: Application) = File(app.noBackupFilesDir, "tilawa")
 
 private val ENGINE_FILES = mapOf(
     "model.onnx" to "tilawa-v3-full-c16-l256-int8@1/model.onnx",

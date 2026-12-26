@@ -1,49 +1,71 @@
 package com.ael.rafiqi
 
 import dev.tilawa.TilawaEvent
-import dev.tilawa.WordRef
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The .jsonl files are the engine's real events for two recitations of Ad-Duha, captured on a computer with the app's own
  * script and model. The check behind the alerts has its own tests: tools/check.test.mjs. */
 class TakeTest {
-    private fun replay(name: String) = File("src/test/resources/$name.jsonl").readLines().map(TilawaEvent::parse).fold(Take(), Take::plus)
+    private val assets = File("src/main/assets")
+    private val titles = readTitles(File(assets, "surahs.tsv").readText())
+    private fun surah(number: Int) = readSurah(File(assets, "engine/reference.json"), titles[number - 1])
+    private val duha = surah(93)
 
-    private fun check(vararg words: String) = TilawaEvent.parse("""{"type":"check","v":1,"words":[${words.joinToString()}]}""")
+    private fun replay(name: String) = File("src/test/resources/$name.jsonl").readLines().map(TilawaEvent::parse).fold(Take(duha), Take::plus)
 
-    private fun leftOut(ayah: Int, word: Int) = """{"ayah":$ayah,"word":$word,"kind":"left_out","heard":""}"""
+    private fun check(judged: String, vararg words: String) = TilawaEvent.parse("""{"type":"check","v":2,"judged":$judged,"words":[${words.joinToString()}]}""")
 
-    @Test fun `the surah on screen is the engine's own text, word for word`() {
-        val ayahs = JSONObject(File("src/main/assets/engine/reference.json").readText()).getJSONArray("ayahs").let { a -> List(a.length()) { a.getJSONObject(it) } }
-        fun text(surah: Int) = ayahs.filter { it.getInt("s") == surah }.map { a -> a.getJSONArray("w").let { w -> List(w.length()) { w.getString(it) } } }
-        assertEquals(text(SURAH), AYAHS)
-        assertEquals(text(1).first().joinToString(" "), BASMALA)
+    private fun leftOut(at: Int) = """{"at":$at,"kind":"left_out","heard":""}"""
+
+    @Test fun `every surah on the list is in the text, whole`() {
+        val ayahs = JSONObject(File(assets, "engine/reference.json").readText()).getJSONArray("ayahs").let { a -> List(a.length()) { a.getJSONObject(it) } }.groupBy { it.getInt("s") }
+        assertEquals((1..114).toList(), titles.map { it.number })
+        assertEquals(ayahs.mapValues { it.value.size }, titles.associate { it.number to it.ayahs })
+        for (number in listOf(1, 2, 9, 93, 114)) {
+            val surah = surah(number)
+            assertEquals(ayahs.getValue(number).map { a -> a.getJSONArray("w").let { w -> List(w.length()) { w.getString(it) } } }, surah.ayahs)
+            assertEquals((1..surah.ayahs.size).toList(), surah.passages.flatten())
+            for (at in 0 until surah.size) assertEquals(at, surah.ayahOf(at).let { ayah -> surah.at(ayah, at - surah.first(ayah) + 1) })
+        }
+        assertEquals(surah(1).ayahs.first().joinToString(" "), BASMALA)
+        assertEquals("Ad-Duha is one passage, as it always was", listOf(1..11), duha.passages)
     }
 
     @Test fun `a good recitation lights every word and raises nothing`() {
         val take = replay("clean")
-        assertEquals(WORDS.toSet(), take.recited)
+        assertEquals(listOf(0..39), take.judged)
         assertEquals(emptyList<Alert>(), take.toCheck)
+        assertEquals(39, take.at)
     }
 
-    @Test fun `a skipped ayah is one alert, and none of it counts as recited`() {
+    @Test fun `a skipped ayah is one alert, and none of it counts as heard`() {
         val take = replay("skipped_ayah_7")
-        assertEquals(listOf(Alert("left_out", WORDS.filter { it.ayah == 7 })), take.toCheck)
-        assertEquals(WORDS.filter { it.ayah != 7 }.toSet(), take.recited)
+        assertEquals(listOf(Alert("left_out", duha.at(7, 1)..duha.at(7, 3))), take.toCheck)
+        assertEquals(37, take.heard)
     }
 
     @Test fun `words left out apart from each other are two alerts`() {
-        val take = Take() + check(leftOut(3, 2), leftOut(3, 4), leftOut(3, 5))
-        assertEquals(listOf(listOf(3 to 2), listOf(3 to 4, 3 to 5)), take.toCheck.map { a -> a.words.map { it.ayah to it.word } })
+        assertEquals(listOf(5..5, 7..8), (Take(duha) + check("[[0,12]]", leftOut(5), leftOut(7), leftOut(8))).toCheck.map { it.words })
     }
 
     @Test fun `a different word is shown with what was heard, until it is said right`() {
-        val wrong = Take() + check("""{"ayah":6,"word":2,"kind":"word","heard":"يaزiدكa"}""")
-        assertEquals(listOf(Alert("word", listOf(WordRef(SURAH, 6, 2)), "يَزِدْكَ")), wrong.toCheck)
-        assertEquals(emptyList<Alert>(), (wrong + check()).toCheck)
+        val wrong = Take(duha) + check("[[0,19]]", """{"at":19,"kind":"word","heard":"يaزiدكa"}""")
+        assertEquals(listOf(Alert("word", 19..19, "يَزِدْكَ")), wrong.toCheck)
+        assertEquals("يَجِدْكَ", duha[19])
+        assertEquals(emptyList<Alert>(), (wrong + check("[[0,20]]")).toCheck)
+    }
+
+    @Test fun `a passage only knows what happened in it`() {
+        val take = (Take(duha) + check("[[0,12],[20,30]]", leftOut(5), leftOut(6), leftOut(7))).copy(at = 30)
+        val part = take.within(6..24)
+        assertEquals(listOf(6..12, 20..24), part.judged)
+        assertEquals(listOf(6..7), part.toCheck.map { it.words })
+        assertEquals(null, part.at)
+        assertTrue("a later word changes nothing here", part == (take + check("[[0,12],[20,31]]", leftOut(5), leftOut(6), leftOut(7))).within(6..24))
     }
 
     @Test fun `sounds are written the Arabic way`() {

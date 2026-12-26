@@ -1,7 +1,8 @@
 // The listening engine's script. It takes the place of the one inside the dev.tilawa:tilawa-android library.
 //
 // 1. Tilawa 2.5.1 (https://github.com/yazinsai/tilawa, dist/embedded/tilawa-embedded.js), MIT License,
-//    Copyright (c) 2026 yazinsai. One change: its own checks for mistakes are not run (search for "Rafiqi:"), which halves the script's work.
+//    Copyright (c) 2026 yazinsai. Two changes (search for "Rafiqi:"): its own checks for mistakes are not run, which halves the
+//    script's work, and session.evidence() has everything that was heard so far, silence too.
 // 2. At the end of this file, from "Rafiqi's own check": the check that takes their place. Tests: node --test tools/
 "use strict";
 var Tilawa = (() => {
@@ -15035,7 +15036,6 @@ var Tilawa = (() => {
       const cells = evidenceGrid(policy.evidenceMs ?? model.manifest.frameMs);
       const feed = (ready) => ready.flatMap(step);
       const step = (e) => {
-        if (options.recordEvidence || model.insertionTeacher) recorded.push(e);
         const out = tracker.push(trackerInput(e));
         if (recordLegacyGaps) noteLocks(out);
         return emit(out); // Rafiqi: was emit([...out, ...checker.push(e, out)])
@@ -15081,7 +15081,7 @@ var Tilawa = (() => {
         pushAudio: (samples, sampleRate) => serial(async () => {
           keepAudio(samples, sampleRate);
           const e = await listener.push(samples, sampleRate);
-          if (e) cells.add(e);
+          if (e) recorded.push(e), cells.add(e); // Rafiqi: was recorded in step(), which holds the silence after a sound back until the next sound
           const out = feed(cells.ready(listener.decoded));
           const verified = await verifyQueuedWords();
           return verified.length ? [...out, ...verified] : out;
@@ -15092,7 +15092,7 @@ var Tilawa = (() => {
             if (tail.length) pcmParts.push(Float32Array.from(tail));
           }
           const e = await listener.end();
-          if (e) cells.add(e);
+          if (e) recorded.push(e), cells.add(e); // Rafiqi: was recorded in step(), which holds the silence after a sound back until the next sound
           const events = [...feed(cells.rest()), ...finish2()];
           const verified = await verifyQueuedWords();
           if (verified.length) events.push(...verified);
@@ -16634,57 +16634,56 @@ var Tilawa = (() => {
 /**
  * Rafiqi's own check: lines up every sound that was heard with the sounds of the text and names the words that differ.
  *
- * Tilawa follows the reader well, but its own check lets many wrong words pass. The sounds it hears give them away, and its
- * model hears twice: its last layer knows the Quran so well that it sometimes hears the right word instead of what was
- * said; an early layer is rougher, without that habit. A word is named when both hear something else, a vowel when the
- * early layer clearly does. The limits were set on real recordings: see the README, "How well it hears".
+ * Tilawa follows the reader well, but its model has read the whole Quran: its last layer often hears the right word when
+ * another one was said. An early layer of the same model is rougher and has no such habit. So for every word both layers
+ * compare the text with what they heard themselves, and one rule weighs their objections. Its five weights were fitted on
+ * 2,515 mistakes planted in 42 surahs read by seven reciters, so it holds for any text: see the README, "How well it hears".
  *
  * `text`: the words in order, from wordsOf().
  */
 const createCheck = (() => {
   const SOUNDS = "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"; // the model's outputs in order, after its blank; | begins a word
+  const KINDS = "ءبتثجحخدذرزسشصضطظعغفقكلمنهويaiu"; // the sounds that are compared: how long a vowel is held or how an n is hummed is tajweed
+  const ID = { "|": 0, "~": 0, ں: KINDS.indexOf("ن") + 1 };
+  for (const p of SOUNDS) ID[p] ??= KINDS.indexOf(p.toLowerCase()) + 1; // 0: a silence
+  const isVowel = (p) => "aiuAIU".includes(p), HAMZA = ID.ء, N = ID.ن;
+
   const ENOUGH = 4; // sounds that must follow a word before it is judged...
   const PAUSE = 15; // ...or this many frames (0.6 s) of silence
-  const LANDED = 24, STOPPED = 50; // the same before a jump ahead is believed: many ayahs begin alike
+  const HELD = 75; // ...or this many (3 s) if its last sound is missing: it may still be held on its long vowel
+  const LANDED = 24; // sounds that must be read elsewhere before a jump ahead is believed: many ayahs begin alike
+  const FAR = 40; // words: a reader who jumps further than this meant to
+  const SIZE = 160, AROUND = 40; // words of a long text that are lined up at a time, and how near its edge the reader may come
+  const LONG = 1500, AGAIN = 80; // sounds after which the lining up starts afresh, and how many of them it hears again
 
   // What it costs to explain what was heard. The cheapest explanation is taken.
   const AHEAD = 3, BACK = 2, RESTART = 1, LEAVE = 1.5, RETURN = 1.5, OUTSIDE = 0.4;
   const ALIKE = ["قك", "صس", "ضد", "طت", "حه", "عء", "ذزدظض", "ثستش", "خحغ", "نملں"];
-  const isVowel = (p) => "aiuAIU".includes(p);
   const lost = (p) => (isVowel(p) ? 0.6 : 0.9);
   const swapped = (e, h) => {
     if (e === h) return 0;
     if (isVowel(e) !== isVowel(h)) return 1.6;
-    if (isVowel(e)) return e.toLowerCase() === h.toLowerCase() ? 0.3 : 0.6;
+    if (isVowel(e)) return ID[e] === ID[h] ? 0.3 : 0.6;
     return ALIKE.some((s) => s.includes(e) && s.includes(h)) ? 0.75 : 1;
   };
 
-  // How long a vowel is held and how an n is hummed is tajweed, not checked here: these count as one sound.
-  const plain = Array.from(SOUNDS, (p) => (p === "|" ? "" : p === "ں" ? "ن" : p.toLowerCase()));
-  const same = (s) => Array.from(s, (p) => plain[SOUNDS.indexOf(p)]).join("");
-
-  return (text) => {
+  /** Finds which word each heard sound belongs to. */
+  const aligner = (text) => {
     const sounds = [], begin = [];
     for (const w of text) { begin.push(sounds.length); sounds.push(...w.forms[0]); }
     const n = sounds.length, away = n + 1; // state i of 0..n: i sounds of the text said. `away`: saying something else
     begin.push(n);
-    // Read on from the word before, a first ء may go unheard.
-    const forms = text.map((w) => [...new Set(w.forms.flatMap((f) => (f[0] === "ء" ? [f, f.slice(1)] : [f])).map(same))]);
     const against = {}, skipped = sounds.map(lost);
     for (const h of SOUNDS) against[h] = sounds.map((e) => swapped(e, h));
-
-    // shortcut: keeps every sound of the recitation, about 2 MB a minute; drop the oldest if recitations get longer than an hour
     const heard = []; // { p, from, to, first: it begins a word }
     const steps = [{ best: 0 }]; // steps[j]: how each state is best reached once j sounds are heard
-    const rows = { last: [], early: [] }; // for each frame, how likely each layer finds each sound
-    const judged = new Map();
-    let cost = new Array(n + 2).fill(1e9), first = true;
+    let cost = new Float64Array(n + 2).fill(1e9);
     text.forEach((_, w) => { cost[begin[w]] = w ? LEAVE : 0; }); // a recitation may start at any word
     cost[away] = -RETURN; // or with something else, such as the basmala
 
     // Moves: 0 the sound of the text, 1 a sound of the text left out, 2 an extra sound, 3 to another word, 4 the same word again, 5 away, 6 and back
-    const hear = (p, from, to) => {
-      const old = cost, now = new Array(n + 2), move = new Uint8Array(n + 2), by = against[p], extra = lost(p), before = steps[steps.length - 1].best;
+    const hear = (sound) => {
+      const old = cost, now = new Float64Array(n + 2), move = new Uint8Array(n + 2), by = against[sound.p], extra = lost(sound.p), before = steps[steps.length - 1].best;
       let best = 0;
       now[0] = old[0] + extra; move[0] = 2;
       for (let i = 1; i <= n; i++) {
@@ -16695,10 +16694,11 @@ const createCheck = (() => {
       }
       now[away] = Math.min(old[away], old[before] + LEAVE) + OUTSIDE;
       move[away] = old[away] <= old[before] + LEAVE ? 2 : 5;
-      const again = text.map((_, w) => { let b = begin[w] + 1; for (let i = b + 1; i <= begin[w + 1]; i++) if (now[i] < now[b]) b = i; return b; });
+      const again = new Int32Array(text.length);
+      for (let w = 0; w < text.length; w++) { let b = begin[w] + 1; for (let i = b + 1; i <= begin[w + 1]; i++) if (now[i] < now[b]) b = i; again[w] = b; }
       for (let i = 0, w = 0; i <= n; i++) {
         if (i === begin[w] && w < text.length) {
-          const jumped = now[best] + (i > best ? AHEAD : BACK), restarted = now[again[w]] + RESTART, returned = now[away] + RETURN;
+          const jumped = now[best] + (i > best ? AHEAD : BACK), restarted = now[again[w]] + RESTART, returned = now[away] + RETURN + (w > 1 && (w < 4 || text[w].word > 1) ? AHEAD : 0); // among the first words, or inside an ayah: rather read on, with a word said wrong
           if (jumped < now[i]) { now[i] = jumped; move[i] = 3; }
           if (restarted < now[i]) { now[i] = restarted; move[i] = 4; }
           if (returned < now[i]) { now[i] = returned; move[i] = 6; }
@@ -16708,15 +16708,14 @@ const createCheck = (() => {
       }
       cost = now;
       steps.push({ move, best, again });
-      heard.push({ p, from, to, first });
-      first = false;
+      heard.push(sound);
     };
 
-    const wordAt = (i) => { let w = 0; while (begin[w + 1] <= i) w++; return w; };
+    const wordAt = (i) => { let a = 0, b = text.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (begin[m] <= i) a = m; else b = m - 1; } return a; };
 
-    /** The stretches read in one go: { words: word -> the sounds it was said with, from, to: its first and last word, end: the state it stopped in } */
+    /** The stretches read in one go: { words: word -> the sounds it was said with, from, to: its first and last word, right: how many sounds are those of the text, cut: broken off in the middle of a word } */
     const stretches = () => {
-      let j = heard.length, i = away, end = null;
+      let j = heard.length, i = away;
       for (let s = 0; s <= n; s++) if (cost[s] < cost[i]) i = s;
       const all = [], owner = new Array(j).fill(-1); // for each sound: the word it is part of, -1: extra
       let stretch = null;
@@ -16724,8 +16723,8 @@ const createCheck = (() => {
       while (j > 0) {
         const { move, best, again } = steps[j], m = move[i];
         if (i === away) { if (m === 5) i = steps[j - 1].best; j--; continue; }
-        stretch ??= { stop: j, end: i };
-        if (m === 0) owner[--j] = wordAt(--i);
+        stretch ??= { stop: j, end: i, right: 0 };
+        if (m === 0) { owner[--j] = wordAt(--i); if (ID[heard[j].p] === ID[sounds[i]]) stretch.right++; }
         else if (m === 1) i--;
         else if (m === 2) j--;
         else { close(i); i = m === 3 ? best : m === 4 ? again[wordAt(i)] : away; }
@@ -16743,100 +16742,241 @@ const createCheck = (() => {
           } else put(w = owner[h], h);
         }
         s.to = Math.max(...s.words.keys());
+        s.cut = s.end < begin[s.to + 1] - 1;
       }
       return all.filter((s) => s.words.size).reverse();
     };
+    return { heard, hear, stretches };
+  };
 
-    /** How unlikely a layer finds it that `said` was said between two frames, in nats, on the best path. */
-    const unlikely = (layer, said, from, to) => {
-      const size = 2 * said.length + 1;
-      let a = new Array(size).fill(-1e9), b = new Array(size); a[0] = 0;
-      for (let f = from; f < to; f++) {
-        const row = layer[f], blank = row[""];
-        for (let s = 0; s < size; s++) {
-          let v = a[s];
-          if (s && a[s - 1] > v) v = a[s - 1];
-          if (s % 2 && s > 1 && a[s - 2] > v && said[s >> 1] !== said[(s >> 1) - 1]) v = a[s - 2];
-          b[s] = v + (s % 2 ? row[said[s >> 1]] ?? -9.2 : blank);
-        }
-        [a, b] = [b, a];
+  // The ways a stretch of sound may have been read, as a map of states. A state holds one sound, a silence (0), anything
+  // at all (ANY), what lies outside the stretch (FREE) or the moment a reader breaks off (BREAK).
+  const ANY = -1, FREE = -2, BREAK = -3;
+  const paths = () => {
+    const sound = [FREE], from = [[0]];
+    const add = (y, before, stay = true) => { from.push([...(stay ? [sound.length] : []), ...before.filter((p) => y < 0 || sound[p] !== y)]); return sound.push(y) - 1; };
+    const say = (row, before) => row.reduce((at, y) => { const s = add(y, at); return [s, add(0, [s])]; }, before); // some sounds in a row: the states that may end them
+    const close = (Rs, word) => {
+      const ends = Rs.flatMap((r) => say(r, word)); ends.push(add(FREE, ends));
+      const start = [0], list = []; for (const p of from) { list.push(...p); start.push(list.length); }
+      return { sound, start, list, ends };
+    };
+    return { from, add, say, close };
+  };
+  /** One of `Ls`, then one of `words` (null: anything at all), then one of `Rs`. */
+  const ways = (Ls, words, Rs) => {
+    const { add, say, close } = paths();
+    const held = Ls.flatMap((l) => { const at = say(l, [0]); return l.length ? [...at, ...say(l.slice(-1), at.slice(1))] : at; }); // a held vowel may be heard twice
+    const closed = (word) => { const at = say(word, held); return word.length && isVowel(KINDS[word[word.length - 1] - 1]) ? [...at, ...say([HAMZA], at)] : at; }; // a reader who stops on a vowel may close it: ء
+    return close(Rs, words ? words.flatMap(closed) : [add(ANY, held)]);
+  };
+  /** The same for a reader who stumbled: broke off, perhaps some words further on, went back a few words and then said word `w` to its end. */
+  const stumbles = (Ls, forms, w, Rs) => {
+    const { from, add, say, close } = paths(), held = Ls.flatMap((l) => say(l, [0])), stop = add(BREAK, held, false), pause = add(0, [stop]);
+    let at = [], word;
+    for (let x = Math.max(0, w - 8); x <= w + 3 && forms(x); x++) {
+      forms(x)[0].forEach((y, i) => { at = say([y], i ? at : [...at, stop, pause, ...(x === w ? held : [])]); from[stop].push(...at); });
+      if (x === w) word = at;
+    }
+    return close(Rs, word);
+  };
+
+  /** How unlikely a layer finds the best of these ways between two frames, in nats. `trace`: also what it hears where anything may stand. */
+  const unlikely = (layer, { sound, start, list, ends }, from, to, trace) => {
+    const S = sound.length, back = [];
+    let a = new Array(S).fill(-1e9), b = new Array(S); a[0] = 0;
+    for (let f = from; f < to; f++) {
+      const { p, max } = layer[f], came = trace && new Array(S);
+      for (let s = 0; s < S; s++) {
+        let k = start[s], v = a[list[k]], m = k; const end = start[s + 1], y = sound[s];
+        while (++k < end) { const u = a[list[k]]; if (u > v) { v = u; m = k; } }
+        b[s] = v + (y >= 0 ? p[y] : y === ANY ? max : y === FREE ? max - 0.7 : p[0] - 2);
+        if (trace) came[s] = list[m];
       }
-      return -Math.max(a[size - 1], a[size - 2] ?? -1e9);
+      [a, b] = [b, a]; if (trace) back.push(came);
+    }
+    let s = ends[0]; for (const e of ends) if (a[e] > a[s]) s = e;
+    if (!trace) return -a[s];
+    const cost = -a[s], said = []; let last = null;
+    for (let f = to - 1; f >= from; f--) { if (sound[s] === ANY) { const { top, name } = layer[f]; if (top && top !== last) said.unshift({ id: top, name }); last = top; } s = back[f - from][s]; }
+    return { cost, said };
+  };
+
+  /** One frame of a layer: how likely it finds each sound, how sure it is of the likeliest, and which that is. */
+  const row = (size, idOf, chance) => {
+    const p = new Array(KINDS.length + 1).fill(0), most = new Array(KINDS.length + 1).fill(0), names = [];
+    for (let i = 0; i < size; i++) { const c = idOf(i), name = SOUNDS[c - 1], id = c ? ID[name] : 0, x = chance(i); p[id] += x; if (x > most[id]) { most[id] = x; names[id] = name; } }
+    let top = 0; for (let i = 0; i < p.length; i++) { p[i] = Math.log(Math.max(1e-4, p[i])); if (p[i] > p[top]) top = i; }
+    return { p, max: p[top], top, name: names[top] };
+  };
+  const uniq = (rows) => [...new Map(rows.map((x) => [x.join(), x])).values()];
+  return (text) => {
+    const cache = [], rows = { last: [], early: [] }; // for each frame, how likely each layer finds each sound
+    // The ways word `w` may be said. Read on from the word before, a first ء may go unheard.
+    const forms = (w) => cache[w] ??= text[w] && uniq(text[w].forms.flatMap((f) => (f[0] === "ء" ? [f, f.slice(1)] : [f])).map((f) => Array.from(f, (p) => ID[p])));
+    const judged = new Map(), instead = new Map(); // verdicts by word and sounds; what was said in place of a word
+    let line, from, sounds = 0, warm = 0, kept = new Map(), recent = kept, freed = 0, stirred = 0, first = true, place, sure = 0; // stirred: when the early layer last heard something
+
+    /** Lines up the words from `start` on, beginning with sounds that were already heard. Those before sound `judge` only show where the reader is. */
+    const open = (start, again = [], judge = 0) => {
+      from = Math.max(0, Math.min(start, text.length - SIZE)); sounds -= again.length; warm = judge - sounds;
+      line = aligner(text.slice(from, from + SIZE)); again.forEach(line.hear);
+    };
+    open(0);
+
+    /** Compares the words from w to z with the sounds from lo to hi, which may be none. */
+    const judge = (w, z, lo, hi, before, after, final) => {
+      const { heard } = line, total = heard.length, ids = (x, y) => heard.slice(Math.max(0, x), y).map(({ p }) => ID[p]), Ls = [ids(lo - ENOUGH, lo)], Rs = [ids(hi, hi + ENOUGH - 1)];
+      // What may stand before and after: what was heard, or what the text has there. All of these reach equally far, or the longest would win for no good reason.
+      if (before) {
+        const more = w > 1 ? forms(w - 2)[0].slice(-ENOUGH) : [], all = forms(w - 1).map((f) => [...more, ...f]), at = Math.max(0, Math.min(...all.map((f) => f.length)) - ENOUGH);
+        for (const f of all) { Ls.push(f.slice(at)); if (f[f.length - 1] === N) Ls.push(f.slice(at, -1)); }
+        if (instead.has(w - 1)) Ls.push(instead.get(w - 1).slice(-ENOUGH));
+      }
+      if (after) {
+        const more = forms(z + 2)?.[0] ?? [], all = forms(z + 1), ends = (a, b) => a.join().endsWith(b.join()), least = all.reduce((a, b) => (b.length < a.length && ends(a, b) ? b : a));
+        for (const f of all) Rs.push([...f, ...more].slice(0, ENOUGH - 1 + (ends(f, least) ? f.length - least.length : 0)));
+      }
+      const one = w === z, L = uniq(Ls), R = uniq(Rs), known = one ? forms(w) : [text.slice(w, z + 1).flatMap((_, i) => forms(w + i)[0])];
+      let said = known;
+      if (one && before && forms(w - 1).some((f) => f[f.length - 1] === N)) said = said.flatMap((f) => (f[0] === ID.و || f[0] === ID.ي ? [f, f.slice(1)] : [f])); // an n melts into the و or ي that follows
+      if (lo + sounds < ENOUGH) said = said.flatMap((f) => [f, f.slice(1), f.slice(2)].filter((x) => x.length > 1)); // the recording may start late...
+      if (final && hi === total) said = said.flatMap((f) => [f, f.slice(0, -1), f.slice(0, -2)].filter((x) => x.length > 1)); // ...or stop early
+      const f0 = Math.max(0, (heard[Math.max(0, lo - ENOUGH)]?.from ?? 0) - (lo ? 3 : 10)), f1 = Math.min(rows.last.length, rows.early.length, heard[Math.min(total, hi + ENOUGH) - 1].to + (hi < total ? 4 : 14));
+      const layers = [rows.last, rows.early], objections = (g) => layers.map((layer) => unlikely(layer, g, f0, f1));
+
+      const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), end = (f) => f[f.length - 1];
+      // What a layer heard, without what it caught of the words around it: one or two sounds, or all that is compared there.
+      const trim = (said) => {
+        const ids = said.map((s) => s.id), a = [ENOUGH, ENOUGH - 1, 1, 2].find((k) => k < ids.length && (k > 2 || known.some((f) => f[0] === ids[k])) && L.some((l) => same(l.slice(-k), ids.slice(0, k)))) ?? 0;
+        const b = [1, 2].find((k) => ids.length - k > a && known.some((f) => end(f) === ids[ids.length - 1 - k]) && R.some((r) => same(r.slice(0, k), ids.slice(-k)))) ?? 0;
+        return said.slice(a, said.length - b);
+      };
+      // The text itself with a syllable said twice is not another word.
+      const twice = (q, f) => {
+        for (let extra = q.length - f.length, i = 0; extra >= 0 && i <= f.length; i++) {
+          if (same([...q.slice(0, i), ...q.slice(i + extra)], f) && (!extra || same(q.slice(i, i + extra), f.slice(i, i + extra)) || same(q.slice(i, i + extra), f.slice(Math.max(0, i - extra), i)))) return true;
+        }
+        return false;
+      };
+      const free = layers.map((layer) => unlikely(layer, ways(L, null, R), f0, f1, true)), rivals = new Map(); // what may have been said instead
+      for (const heard of [...free.map((f) => f.said), line.heard.slice(lo, hi).map(({ p }) => ({ id: ID[p], name: p }))]) {
+        const said = trim(heard), ids = said.map((s) => s.id);
+        if ((ids.length || lo === hi) && !known.some((f) => twice(ids, f))) rivals.set(ids.join(), { ids, names: said.map((s) => s.name) });
+      }
+      let written = objections(ways(L, uniq(said), R)), best = null, most = 0;
+      if (rivals.size && one && w && written[1] - free[1].cost > 4) { const b = objections(stumbles(L, forms, w, R)); written = written.map((a, i) => Math.min(a, b[i])); }
+      for (const r of rivals.values()) {
+        const [last, early] = objections(ways(L, [r.ids], R)).map((o, i) => Math.min(20, Math.max(-4, written[i] - o)));
+        if (last + early > most) { most = last + early; best = { ...r, last, early }; }
+      }
+      if (!best) { instead.delete(z); return {}; }
+      instead.set(z, best.ids);
+      if (lo === hi) return best.early > 3 ? { kind: "left_out" } : {}; // the last layer passed over it: did the early one hear it?
+      const { names, last, early } = best, rival = best.ids, letters = (f) => f.filter((i) => !isVowel(KINDS[i - 1])).join();
+      const vowel = known.some((f) => letters(f) === letters(rival)); // only vowels differ
+      const ending = isVowel(end(names)) && known.some((f) => isVowel(KINDS[end(f) - 1]) && f.slice(0, -1).join() === rival.slice(0, -1).join());
+      let sure = 0; for (let f = f0; f < f1; f++) sure += rows.early[f].max / (f1 - f0); // 0 in a quiet room, less in a noisy one
+      if (0.309 * last + (0.047 + 2.235 / known[0].length) * early - 9.89 * Math.max(-0.15, sure) + (ending ? 2.02 : 0) < 2.23) return {};
+      let start = 0; while (start < names.length && (isVowel(names[start]) || names[start] === "ں")) start++; // no word begins with these
+      const stop = end(rival) === HAMZA && !known.some((f) => end(f) === HAMZA) ? -1 : undefined;
+      const more = known.find((f) => f.length < rival.length && (same(f, rival.slice(0, f.length)) || same(f, rival.slice(-f.length))));
+      return { kind: vowel ? "vowel" : "word", heard: names.slice(start, stop).join(""), extra: more && (same(more, rival.slice(0, more.length)) ? 1 : -1) }; // extra: the text, and something after or before it
     };
 
-    const judge = (w, said) => {
-      const a = said[0], z = said[said.length - 1], words = same(said.map((h) => heard[h].p).join(""));
-      const txt = (x, y) => same(heard.slice(Math.max(0, x), y).map((h) => h.p).join(""));
-      const from = a ? heard[a - 1].to + 1 : 0, to = z + 1 < heard.length ? heard[z + 1].from : rows.last.length;
-      // The early layer hears a little sooner or later: it gets the sounds around the word too.
-      const before = txt(a - ENOUGH, a), after = txt(z + 1, z + 1 + ENOUGH);
-      const wideFrom = Math.max(0, heard[Math.max(0, a - ENOUGH)].from - 2), wideTo = Math.min(rows.early.length, heard[Math.min(heard.length - 1, z + ENOUGH)].to + 4);
-      const early = (s) => unlikely(rows.early, before + s + after, wideFrom, wideTo);
-      const v = { w, said: words, heard: said.map((h) => heard[h].p).join(""), last: 0, early: 0, vowel: -99, from, to };
-      if (forms[w].includes(words)) {
-        const asWritten = early(words);
-        for (let i = 0; i < words.length; i++) if (isVowel(words[i])) for (const p of "aiu") if (p !== words[i] && !(p === "a" && words[i + 1] === "ع")) { // ع colours the vowel before it
-          const other = words.slice(0, i) + p + words.slice(i + 1), more = forms[w].includes(other) ? -99 : asWritten - early(other);
-          if (more > v.vowel) { v.vowel = more; v.other = v.heard.slice(0, i) + (v.heard[i] < "a" ? p.toUpperCase() : p) + v.heard.slice(i + 1); }
+    /** What can be judged so far of the words that are lined up, by their last reading. */
+    const look = (final) => {
+      const all = line.stretches(), total = line.heard.length, silence = total && rows.last.length - Math.max(stirred, line.heard[total - 1].to), quiet = final ? Infinity : silence;
+      const ended = (w, h) => { const last = line.heard.slice(Math.max(0, h - 1), h + 1).map(({ p }) => ID[p]).join(); return forms(w + from).some((f) => f.slice(-2).join() === last); };
+      const ready = (h, w) => total - h > ENOUGH || quiet > HELD || (quiet > PAUSE && (w === undefined || ended(w, h)));
+      const said = new Map(), left = new Map(), broken = new Set(); let next = -1, aside = null;
+      all.forEach((s, k) => {
+        const ahead = next < 0 ? 0 : s.from - next, long = s.stop - s.start, back = all[k + 1] && [next, next + 1].includes(all[k + 1].from);
+        const last = final && k === all.length - 1, ends = last && next + from === text.length - 1;
+        // A few sounds from elsewhere and back again, or before the end: another word was said than the one expected.
+        if (ahead && (back || ends) && long <= LANDED / 2) { aside = s; return; }
+        if (ahead > 0 && !aside && (long <= (ahead > 3 && !final ? LANDED : LANDED / 3) || s.right < 0.7 * long)) return; // too early to believe, or unlike what is there
+        if (aside && ahead === 1) said.set(next++, { lo: aside.start, hi: aside.stop, before: true, after: true });
+        aside = null;
+        if (next >= 0 && s.from - next <= FAR) for (let w = next; w < s.from; w++) left.set(w, s.start);
+        const cut = s.cut && !(last && (silence > PAUSE || s.to + from === text.length - 1)); // a word that nothing follows was not broken off, it is all there is
+        for (let w = s.from; w <= s.to; w++) {
+          const hs = s.words.get(w);
+          if (!hs) left.set(w, Math.min(...[...s.words].filter(([x]) => x > w).map(([, later]) => later[0])));
+          else if (w === s.to && cut) { said.delete(w); broken.add(w); } else said.set(w, { lo: hs[0], hi: hs[hs.length - 1] + 1, before: s.words.has(w - 1), after: s.words.has(w + 1) });
         }
-      } else {
-        v.last = Math.min(...forms[w].map((f) => unlikely(rows.last, f, from, to))) - unlikely(rows.last, words, from, to);
-        v.early = Math.min(...forms[w].map(early)) - early(words);
+        next = cut ? s.to : s.to + 1;
+      });
+      if (aside) said.set(next, { lo: aside.start, hi: aside.stop, before: true, after: false });
+      // Another word in place of the very first or last one lines up with nothing.
+      const rim = (w, lo, hi) => { if (text[w + from] && hi - lo > 1 && hi - lo <= LANDED / 2) said.set(w, { lo, hi, before: w > 0, after: !w }); }, begun = all[0], stopped = all[all.length - 1];
+      if (begun && begun.from + from === 1) rim(0, Math.max(0, begun.start - LANDED / 2), begun.start);
+      if (stopped && final) rim(next, Math.max(...[...stopped.words.values()].flat()) + 1, total);
+      const found = new Map();
+      const settle = (w, z, lo, hi, before, after) => {
+        if (lo < warm) return;
+        const key = [w + from, z, lo + sounds, hi, Math.min(ENOUGH, total - hi), final && hi === total].join(); // judged in a pause: again once more was heard
+        if (!judged.has(key)) judged.set(key, z - w < 6 || lo < hi ? judge(w + from, z + from, lo, hi, before, after, final) : { kind: "left_out" });
+        for (let x = w; x <= z; x++) found.set(x + from, { ...judged.get(key), lo: lo + sounds });
+      };
+      const words = [...new Set([...said.keys(), ...left.keys()])].sort((a, b) => a - b);
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i], s = said.get(w);
+        if (s) { if (ready(s.hi - 1, w)) settle(w, w, s.lo, s.hi, s.before, s.after); continue; }
+        const h = left.get(w); while (words[i + 1] === words[i] + 1 && !said.has(words[i + 1]) && left.get(words[i + 1]) === h) i++;
+        if (ready(h)) settle(w, words[i], h, h, said.has(w - 1), said.has(words[i] + 1));
       }
-      // Set on real recordings: see README, "How well it hears".
-      const startLost = forms[w].some((f) => f.slice(1) === words) || (forms[w].some((f) => f.length >= words.length && words.endsWith(f.slice(1))) && isVowel(words[0]));
-      const [some, enough] = text[w].word === 1 ? [3, 8] : [2, 6]; // stricter where a breath makes و and ف sound alike
-      if (!startLost && ((v.last > 2 && v.early > some && v.last + v.early > enough) || (v.last > 20 && v.early > 0))) v.kind = "word";
-      if (v.vowel > 4.5) { v.kind = "vowel"; v.heard = v.other; }
-      return v;
+      // A word keeps its verdict while it is said again, and while the first sounds after a pause come in.
+      for (const w of [...words, ...broken]) if (!found.has(w + from) && recent.has(w + from)) found.set(w + from, recent.get(w + from));
+      recent = found;
+      const read = all.filter((s) => s.stop - s.start > LANDED / 3).pop() ?? all[all.length - 1]; // not a stray sound or two
+      return { found, here: read ? read.to + from : from };
     };
 
     return {
       /** Tilawa's evidence, as it comes. */
       add({ phonemes, posteriors, heads }) {
-        if (posteriors) for (let f = 0; f < posteriors.nFrames; f++) {
-          const row = {}; for (let c = f * posteriors.k; c < (f + 1) * posteriors.k; c++) { const p = posteriors.ids[c] ? plain[posteriors.ids[c] - 1] : ""; row[p] = (row[p] ?? 0) + posteriors.probs[c]; }
-          for (const p in row) row[p] = Math.log(Math.max(1e-4, row[p])); row[""] ??= -9.2; rows.last.push(row);
-        }
+        if (posteriors) for (let f = 0; f < posteriors.nFrames; f++) rows.last.push(row(posteriors.k, (i) => posteriors.ids[f * posteriors.k + i], (i) => posteriors.probs[f * posteriors.k + i]));
         if (heads?.inter1) for (let f = 0; f < heads.nFrames; f++) {
-          const row = {}; for (let c = 0; c < heads.vocab; c++) { const p = c ? plain[c - 1] : "", l = heads.inter1[f * heads.vocab + c]; row[p] = p in row ? Math.log(Math.exp(row[p]) + Math.exp(l)) : l; }
-          for (const p in row) if (row[p] < -9.2) row[p] = -9.2; rows.early.push(row);
+          const heard = row(heads.vocab, (c) => c, (c) => Math.exp(heads.inter1[f * heads.vocab + c]));
+          rows.early.push(heard); if (heard.top && heard.max > -0.7) stirred = rows.early.length;
         }
-        for (const { p, start, end } of phonemes) if (p === "|" || p === "~") first = true; else hear(p, start, end);
+        for (const { p, start, end } of phonemes) if (p === "|" || p === "~") first = true; else { line.hear({ p, from: start, to: end, first }); first = false; }
       },
-      /** Every word that can be judged so far, by its last reading. `kind` says what to check: "left_out", "word" or "vowel". */
-      verdicts(final) {
-        const all = stretches(), total = heard.length, quiet = final ? Infinity : total && rows.last.length - heard[total - 1].to;
-        const ready = (h) => quiet > PAUSE || total - h > ENOUGH, said = new Map(), left = new Map(); let next = -1;
-        for (const s of all) {
-          if (next >= 0 && s.from > next && quiet <= STOPPED && total - s.start <= LANDED) break;
-          const cut = s.end < begin[s.to + 1] - 1; // broken off in the middle of a word
-          if (next >= 0) for (let w = next; w < s.from; w++) left.set(w, s.start);
-          for (let w = s.from; w <= s.to; w++) {
-            const hs = s.words.get(w);
-            if (!hs) left.set(w, Math.min(...[...s.words].filter(([x]) => x > w).map(([, later]) => later[0])));
-            else if (w === s.to && cut) said.delete(w); else said.set(w, hs);
-          }
-          next = cut ? s.to : s.to + 1;
+      /** Every word judged so far, in order: { w, kind, heard }. `kind` says what to check: "left_out", "word" or "vowel". `at`: the word Tilawa finds the reader at. */
+      verdicts(final, at = from) {
+        let { found, here } = look(final);
+        const end = from + SIZE, { heard } = line, lost = at < from || at >= end;
+        if (!lost && at !== place) { place = at; sure = sounds + heard.length; } // up to here both agree on where the reader is
+        if (heard.length > LONG || lost || (end < text.length && here > end - AROUND) || (from && here < from + AROUND / 2)) {
+          for (const [w, v] of found) if (v.lo < sounds + heard.length - AGAIN / 2 && !(lost && v.lo > sure)) kept.set(w, v);
+          const again = heard.slice(-AGAIN); sounds += heard.length;
+          for (const until = again[0]?.from - 20; freed < until; freed++) rows.last[freed] = rows.early[freed] = null; // a long recitation does not fill the memory
+          open((lost ? at : here) - SIZE / 2, again, lost ? sure : sounds - AGAIN / 2); ({ found } = look(final));
         }
-        const out = [];
-        for (const [w, h] of left) if (!said.has(w) && ready(h)) out.push({ w, kind: "left_out", heard: "" });
-        for (const [w, hs] of said) if (ready(hs[hs.length - 1])) {
-          const key = `${w} ${hs[0]} ${hs[hs.length - 1]}`;
-          if (!judged.has(key)) judged.set(key, judge(w, hs));
-          out.push(judged.get(key));
-        }
-        return out.sort((x, y) => x.w - y.w);
+        // Something extra beside a wrong word belongs to that one, so a word with more after it waits until the next is judged.
+        const all = new Map([...kept, ...found]);
+        return [...all].sort((a, b) => a[0] - b[0]).flatMap(([w, { kind, heard, extra }]) => {
+          const near = extra && all.get(w + extra);
+          if (extra > 0 && !near && !final && text[w + 1]) return [];
+          return near?.kind && !(extra > 0 && near.extra < 0) ? { w } : { w, kind, heard };
+        });
       },
-      debug: () => stretches().map((s) => [...s.words].map(([w, hs]) => `${text[w].ayah}:${text[w].word}=${hs.map((h) => heard[h].p).join("")}`).join(" ")).join(" // "),
     };
   };
 })();
 /** The words of some ayahs of Tilawa's reference, each with the ways it may be said: joined to the next word, stopped at, started from. */
-const wordsOf = (ayahs) => ayahs.flatMap((a) => a.p.split("|").map((joined, i) => ({ ayah: a.a, word: i + 1, forms: [joined, ...a.waqf[i], ...a.iso[i]] })));
+const wordsOf = (ayahs) => ayahs.flatMap((a) => a.p.split("|").map((joined, i, all) => {
+  const forms = [joined, ...a.waqf[i], ...a.iso[i]];
+  if (/[aiu]$/.test(joined)) forms.push(joined.slice(0, -1)); // a short last vowel hardly sounds before ٱلـ
+  if (i === all.length - 1) forms.push(a.we, a.we.replace(/[ںن]$/, ""), joined.replace(/A$/, "a"), joined.replace(/[^aiuAIU]$/, "")); // read on into the next ayah, or its last sound dies away
+  if (!i && a.w[0][0] === "ٱ") forms.push(...["", "a", "i", "u"].map((v) => v + joined.slice(2))); // read on from the ayah before, its ٱ is silent
+  return { ayah: a.a, word: i + 1, forms: [...new Set(forms)].filter(Boolean) };
+}));
 
 // Tilawa's sessions with the check listening in. What it finds reaches the app as one more event, whenever it changes:
-// { type: "check", v: 1, words: [{ ayah, word, kind, heard }] }, everything there is to check so far.
+// { type: "check", v: 2, judged: [[from, to], ...], words: [{ at, kind, heard }] }: every word judged so far, and those of
+// them there is something to check about. Words are counted from 0 in the passage.
 Tilawa = ((tilawa) => ({
   ...tilawa,
   async create(options, host) {
@@ -16854,12 +16994,21 @@ Tilawa = ((tilawa) => ({
     engine.startMemorization = (passage, policy) => {
       const session = startMemorization(passage, policy), { subscribe, onEnded, pushAudio, end } = session;
       const text = textOf(passage.surah).filter((w) => w.ayah >= passage.fromAyah && w.ayah <= passage.toAyah), check = createCheck(text);
-      const listeners = new Set();
-      let told = "[]", last = Promise.resolve();
+      const places = new Map(text.map((w, i) => [`${w.ayah}:${w.word}`, i])), listeners = new Set();
+      let told = "", at, last = Promise.resolve();
       const then = (result, final) => last = result.then((events) => {
-        for (const e of session.evidence().splice(0)) check.add(e); // taken out, so a long recitation does not fill the memory
-        const words = check.verdicts(final).filter((v) => v.kind).map(({ w, kind, heard }) => ({ ayah: text[w].ayah, word: text[w].word, kind, heard })), now = JSON.stringify(words);
-        if (now !== told) { told = now; for (const f of listeners) f({ type: "check", v: 1, words }); }
+        for (const e of events) if (e.type === "position" && e.state === "locked" && e.observed[0]) at = places.get(`${e.observed[0].word.ayah}:${e.observed[0].word.word}`) ?? at;
+        const evidence = session.evidence().splice(0); // taken out, so a long recitation does not fill the memory
+        if (!evidence.length && !final) return events;
+        for (const e of evidence) check.add(e);
+        const judged = [], words = [];
+        for (const { w, kind, heard = "" } of check.verdicts(final, at)) {
+          const run = judged[judged.length - 1];
+          if (run && run[1] === w - 1) run[1] = w; else judged.push([w, w]);
+          if (kind) words.push({ at: w, kind, heard });
+        }
+        const event = { type: "check", v: 2, judged, words }, now = JSON.stringify(event);
+        if (now !== told) { told = now; for (const f of listeners) f(event); }
         return events;
       });
       session.subscribe = (f) => { listeners.add(f); const off = subscribe(f); return () => { listeners.delete(f); off(); }; };

@@ -32,6 +32,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=1.1.${{ github.run_number }}
+          V=1.2.${{ github.run_number }}
           mv app/build/outputs/apk/release/app-release.apk Rafiqi-$V.apk
-          gh release create v$V Rafiqi-$V.apk --title "Rafiqi $V" --notes "Test version: Ad-Duha only." --target ${{ github.sha }}
+          gh release create v$V Rafiqi-$V.apk --title "Rafiqi $V" --notes "Test version. The whole Quran, a mode that hides the words until you say them, and a check that catches more wrong words." --target ${{ github.sha }}

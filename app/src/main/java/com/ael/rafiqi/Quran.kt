@@ -1,0 +1,38 @@
+package com.ael.rafiqi
+
+import java.io.File
+import org.json.JSONArray
+
+const val BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
+
+/** A surah in the list to choose from. */
+data class Title(val number: Int, val name: String, val arabic: String, val ayahs: Int)
+
+/** Its lines hold a surah's name, its Arabic name and its number of ayahs. */
+fun readTitles(tsv: String): List<Title> = tsv.trim().lines().mapIndexed { i, line -> line.split('\t').let { (name, arabic, ayahs) -> Title(i + 1, name, arabic, ayahs.toInt()) } }
+
+/** The text of a surah: for each ayah, its words. Words are also counted from 0 through the whole surah, as the check counts them. */
+class Surah(val title: Title, val ayahs: List<List<String>>) {
+    private val starts = ayahs.runningFold(0) { at, words -> at + words.size }
+    val size = starts.last()
+
+    fun first(ayah: Int) = starts[ayah - 1]
+    fun at(ayah: Int, word: Int) = first(ayah) + word - 1
+    fun ayahOf(at: Int) = starts.indexOfLast { it <= at } + 1
+    operator fun get(at: Int) = ayahOf(at).let { ayahs[it - 1][at - first(it)] }
+
+    /** Runs of ayahs of 40 words or more: the screen shows a long surah in such passages, so it only draws those in view. */
+    val passages: List<IntRange> = buildList {
+        var from = 1
+        for (ayah in 1..ayahs.size) if (starts[ayah] - first(from) >= 40 || ayah == ayahs.size) { add(from..ayah); from = ayah + 1 }
+    }
+}
+
+/** Reads a surah from the engine's own reference (Tanzil's Uthmani text), so that alerts name words by their place in the same text. */
+fun readSurah(reference: File, title: Title): Surah {
+    val all = reference.readText()
+    fun start(surah: Int) = all.indexOf("""{"s":$surah,"a":1,""")
+    val end = if (title.number < 114) start(title.number + 1) - 1 else all.lastIndexOf("]")
+    val ayahs = JSONArray("[${all.substring(start(title.number), end)}]")
+    return Surah(title, List(ayahs.length()) { a -> ayahs.getJSONObject(a).getJSONArray("w").let { w -> List(w.length(), w::getString) } })
+}

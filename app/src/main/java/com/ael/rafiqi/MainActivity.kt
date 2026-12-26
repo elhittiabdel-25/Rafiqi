@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,10 +14,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,30 +27,37 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -59,8 +69,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -74,6 +88,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -81,7 +96,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.ael.rafiqi.Reciter.State
-import dev.tilawa.WordRef
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.first
@@ -111,17 +125,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// primary: recited, error: a word to check, tertiary: a sound to check, onSurfaceVariant: not recited yet
+// primary: recited, error: to check again, onSurfaceVariant: not recited yet
 private val Day = lightColorScheme(
     primary = Color(0xFF1B6E3C), onPrimary = Color.White, primaryContainer = Color(0xFFD8EBD9),
     error = Color(0xFFB3261E), errorContainer = Color(0xFFFBE0DC),
-    tertiary = Color(0xFF7A4700), tertiaryContainer = Color(0xFFFCE7C6),
     background = Color(0xFFFAF6EC), onBackground = Color(0xFF2B2A27), onSurfaceVariant = Color(0xFF6B665A), outlineVariant = Color(0xFFDDD5C3),
 )
 private val Night = darkColorScheme(
     primary = Color(0xFF7FD69B), onPrimary = Color(0xFF07331A), primaryContainer = Color(0xFF1D3B29),
     error = Color(0xFFFFA39A), errorContainer = Color(0xFF4A1F1B),
-    tertiary = Color(0xFFF3BE6B), tertiaryContainer = Color(0xFF45300F),
     background = Color(0xFF14171A), onBackground = Color(0xFFE9E4D8), onSurfaceVariant = Color(0xFFA39D90), outlineVariant = Color(0xFF34383C),
 )
 
@@ -129,8 +141,49 @@ private val Quran = FontFamily(Font(R.font.amiri_quran))
 
 @Composable
 private fun Screen(reciter: Reciter) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val take = reciter.take
+    if (choosing && take != null) {
+        BackHandler { choosing = false }
+        Titles(reciter.titles, take.surah.title) {
+            reciter.open(it)
+            choosing = false
+        }
+    } else {
+        Recitation(reciter, take) { choosing = true }
+    }
+}
+
+/** The list of surahs. */
+@Composable
+private fun Titles(titles: List<Title>, current: Title, choose: (Title) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    LazyColumn(
+        Modifier.fillMaxSize().background(colors.background).safeDrawingPadding(),
+        rememberLazyListState(maxOf(0, current.number - 4)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        items(titles) { title ->
+            Row(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().clickable { choose(title) }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                Text("${title.number}", Modifier.widthIn(min = 28.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f)) {
+                    Text(title.name, color = if (title == current) colors.primary else colors.onBackground, style = MaterialTheme.typography.titleMedium)
+                    Text("${title.ayahs} ayahs", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+                Arabic(title.arabic, 22, colors.onBackground, Modifier)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val listening = reciter.state == State.Listening
+    val hidden = reciter.hide && !reciter.done
     var denied by remember { mutableStateOf(false) }
     val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         denied = !granted
@@ -141,26 +194,58 @@ private fun Screen(reciter: Reciter) {
         view.keepScreenOn = listening
         onDispose { view.keepScreenOn = false }
     }
-    val scroll = rememberScrollState()
-    LaunchedEffect(reciter.done, scroll.maxValue) { scroll.animateScrollTo(if (reciter.done) scroll.maxValue else 0) } // the result, once it is there
+    val list = rememberLazyListState()
+    val surah = take?.surah
+    val basmala = if (surah == null || surah.title.number == 1 || surah.title.number == 9) 0 else 1 // the first ayah of Al-Fatihah, not in At-Tawbah
+    var chosen by remember(surah, reciter.done) { mutableStateOf<Int?>(null) } // the word of an alert that was tapped
+    val shown = if (listening) take?.at else chosen // the word to keep on the screen
+    LaunchedEffect(surah, reciter.done) { if (surah != null && reciter.done) list.animateScrollToItem(basmala + surah.passages.size) else list.scrollToItem(0) }
+    LaunchedEffect(shown) {
+        val item = shown?.let { basmala + surah!!.passages.indexOfFirst { p -> surah.ayahOf(it) in p } }
+        if (item != null && list.layoutInfo.visibleItemsInfo.none { it.index == item }) list.scrollToItem(item)
+    }
     Column(
         Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(scroll).padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Arabic(BASMALA, 24, colors.onBackground, Modifier.fillMaxWidth())
-            Surah(reciter.take, listening)
-            if (reciter.done) Result(reciter)
-            Credits()
+        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TextButton(choose, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
+                Text(
+                    surah?.let { "${it.title.number}. ${it.title.name}" }.orEmpty(), Modifier.weight(1f, fill = false),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
+                )
+                Text(" ▾", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+            }
+            Row(
+                Modifier.toggleable(reciter.hide, role = Role.Switch) { reciter.hide = it }.heightIn(min = 48.dp).padding(start = 12.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) {
+                Text("Hide words", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Switch(reciter.hide, null)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth(), list, PaddingValues(vertical = 12.dp)) {
+            if (take != null) {
+                if (basmala == 1) item { Arabic(BASMALA, 24, colors.onBackground, Modifier.fillMaxWidth().padding(bottom = 16.dp)) }
+                items(take.surah.passages, { "${take.surah.title.number}:${it.first}" }) { ayahs -> Ayahs(ayahs, reciter, take.surah, hidden, shown, listening) }
+                if (reciter.done) {
+                    item { Result(take) }
+                    items(take.toCheck) { alert -> Check(alert, take.surah) { chosen = alert.words.first } }
+                    item { Share(reciter, take) }
+                }
+            }
+            item { Credits() }
         }
         val problem = if (denied) "Rafiqi needs the microphone to hear you. You can allow it in the phone's settings for Rafiqi." else reciter.problem
+        val name = surah?.title?.name
         Text(
-            problem ?: when (reciter.state) {
-                State.Loading -> "Getting ready to listen…"
-                State.Opening -> "Opening the microphone…"
-                State.Listening -> reciter.take.at?.let { "Listening: ayah ${it.ayah} of ${AYAHS.size}" } ?: "Listening. Start reciting Ad-Duha."
-                State.Finishing -> "Checking the last words…"
-                else -> "Tap the button, then recite Ad-Duha."
+            problem ?: when {
+                reciter.state == State.Loading || surah == null -> "Getting ready to listen…"
+                reciter.state == State.Opening -> "Opening the microphone…"
+                listening -> take?.at?.let { "Listening: ayah ${surah.ayahOf(it)} of ${surah.ayahs.size}" } ?: "Listening. Start reciting $name."
+                reciter.state == State.Finishing -> "Checking the last words…"
+                hidden -> "Tap the button, then recite $name by heart. Each word shows once you have said it."
+                else -> "Tap the button, then recite $name."
             },
             Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (problem == null) colors.onSurfaceVariant else colors.error,
@@ -176,7 +261,7 @@ private fun Screen(reciter: Reciter) {
                 }
             },
             modifier = Modifier.padding(bottom = 16.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 60.dp),
-            enabled = reciter.state in setOf(State.Ready, State.Listening, State.Failed),
+            enabled = reciter.state == State.Failed || surah != null && reciter.state in setOf(State.Ready, State.Listening),
             shape = RoundedCornerShape(16.dp),
             colors = if (listening) ButtonDefaults.buttonColors(colors.onBackground, colors.background) else ButtonDefaults.buttonColors(),
         ) {
@@ -193,36 +278,48 @@ private fun Screen(reciter: Reciter) {
     }
 }
 
-/** The surah: words not heard yet are grey, recited ones green, and the ones to check stand on a red or amber patch. */
+/**
+ * Some ayahs of the surah: words not recited yet are grey, or not there at all when they are [hidden], recited ones are
+ * green, and the ones to check are red. [shown]: the word to keep on the screen.
+ */
 @Composable
-private fun Surah(take: Take, listening: Boolean) {
+private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boolean, shown: Int?, listening: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val alerts = take.toCheck.sortedBy { it.isWord } // on one word, a word alert covers a sound alert
-    val ink = alerts.flatMap { a -> a.words.map { it to a.color() } }.toMap()
-    val places = HashMap<WordRef, IntRange>()
+    val words = surah.first(ayahs.first) until surah.first(ayahs.last) + surah.ayahs[ayahs.last - 1].size
+    val part by remember(surah, words) { derivedStateOf(structuralEqualityPolicy()) { reciter.take?.within(words) } } // drawn again only when something changes here
+    val take = part ?: return
+    fun color(at: Int) = when {
+        take.toCheck.any { at in it.words } -> colors.error
+        take.judged.any { at in it } -> colors.primary
+        hidden -> Color.Transparent
+        else -> colors.onSurfaceVariant
+    }
+    val places = HashMap<Int, IntRange>()
     val text = buildAnnotatedString {
-        AYAHS.forEachIndexed { a, words ->
-            words.forEachIndexed { w, word ->
-                val ref = WordRef(SURAH, a + 1, w + 1)
-                places[ref] = length until length + word.length
-                withStyle(SpanStyle(ink[ref] ?: if (ref in take.recited) colors.primary else colors.onSurfaceVariant)) { append(word) }
-                append(if (w < words.lastIndex) " " else "\u00A0") // keeps the ayah's number on the line of its last word
+        for (ayah in ayahs) {
+            surah.ayahs[ayah - 1].forEachIndexed { w, word ->
+                places[surah.first(ayah) + w] = length until length + word.length
+                withStyle(SpanStyle(color(surah.first(ayah) + w))) { append(word) }
+                append(if (w < surah.ayahs[ayah - 1].lastIndex) " " else "\u00A0") // keeps the ayah's number on the line of its last word
             }
-            appendInlineContent("${a + 1}", "(${a + 1})")
+            appendInlineContent("$ayah", "($ayah)")
             append(" ")
         }
     }
-    val patches = listOfNotNull(take.at?.takeIf { listening }?.let { listOf(it) to colors.primaryContainer }) + alerts.map { it.words to it.background() }
+    val patches = listOfNotNull(take.at?.takeIf { listening }?.let { it..it to colors.primaryContainer }) + take.toCheck.map { it.words to colors.errorContainer }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(take.at) { // the line being read stays on the screen, with the next one under it
-        val line = take.at?.let { layout?.getBoundingBox(places.getValue(it).first) }
-        if (listening && line != null) view.bringIntoView(line.copy(bottom = line.bottom + line.height))
+    LaunchedEffect(shown, layout != null) { // its line stays on the screen, with the next one under it
+        val line = places[shown]?.let { layout?.getBoundingBox(it.first) }
+        if (line != null) view.bringIntoView(line.copy(bottom = line.bottom + line.height))
     }
     Text(
         text,
-        Modifier.fillMaxWidth().bringIntoViewRequester(view).drawBehind { layout?.let { for ((words, color) in patches) patch(it, words.map { w -> places.getValue(w) }, color) } },
-        inlineContent = AYAHS.indices.associate { "${it + 1}" to ayahNumber(it + 1) },
+        Modifier.fillMaxWidth().bringIntoViewRequester(view)
+            .drawBehind { layout?.let { for ((run, color) in patches) patch(it, run.map { w -> places.getValue(w) }, color) } }
+            // a screen reader doesn't give the hidden words away either
+            .then(if (hidden) Modifier.clearAndSetSemantics { this.text = AnnotatedString(words.filter { color(it) != Color.Transparent }.joinToString(" ") { surah[it] }) } else Modifier),
+        inlineContent = ayahs.associate { "$it" to ayahNumber(it) },
         onTextLayout = { layout = it },
         style = TextStyle(fontFamily = Quran, fontSize = 30.sp, lineHeight = 64.sp, textAlign = TextAlign.Center, textDirection = TextDirection.Rtl),
     )
@@ -246,37 +343,48 @@ private fun ayahNumber(n: Int) = InlineTextContent(Placeholder(1.em, 1.em, Place
 }
 
 @Composable
-private fun Result(reciter: Reciter) {
+private fun Result(take: Take) {
     val colors = MaterialTheme.colorScheme
-    val take = reciter.take
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(color = colors.outlineVariant)
-        Text("${take.recited.size} of ${WORDS.size} words heard", color = colors.onBackground, style = MaterialTheme.typography.titleLarge)
+        Text("${take.heard} of ${take.surah.size} words heard", color = colors.onBackground, style = MaterialTheme.typography.titleLarge)
         Text(
             when {
-                take.recited.isEmpty() -> "Try closer to the phone, or a little louder."
+                take.heard == 0 -> "Try closer to the phone, or a little louder."
                 take.toCheck.isEmpty() -> "Nothing to check."
-                else -> "Check these again. Rafiqi can be wrong."
+                else -> "Check these again. Rafiqi can be wrong. Tap one to see it in the text."
             },
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
-        for (alert in take.toCheck) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Column {
-                Text(alert.label, color = alert.color(), style = MaterialTheme.typography.titleMedium)
-                Text("Ayah ${alert.words.first().ayah}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                if (alert.heard.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sounded like ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    Arabic(alert.heard, 18, colors.onSurfaceVariant, Modifier)
-                }
+    }
+}
+
+@Composable
+private fun Check(alert: Alert, surah: Surah, show: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(onClick = show).padding(vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column {
+            Text(alert.label, color = colors.error, style = MaterialTheme.typography.titleMedium)
+            Text("Ayah ${surah.ayahOf(alert.words.first)}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (alert.heard.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sounded like ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Arabic(alert.heard, 18, colors.onSurfaceVariant, Modifier)
             }
-            Arabic(alert.words.joinToString(" ") { AYAHS[it.ayah - 1][it.word - 1] }, 24, alert.color(), Modifier.weight(1f).padding(start = 16.dp), TextAlign.Right)
         }
+        Arabic(alert.words.joinToString(" ") { surah[it] }, 24, colors.error, Modifier.weight(1f).padding(start = 16.dp), TextAlign.Right)
+    }
+}
+
+@Composable
+private fun Share(reciter: Reciter, take: Take) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (take.at != null) Text(
             "Slowest reaction on this phone: ${String.format(Locale.ROOT, "%.1f", reciter.slowestMs / 1000f)} s",
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
         val context = LocalContext.current
-        OutlinedButton({ context.share(reciter.recording()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+        OutlinedButton({ context.share(reciter.recording) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
             Text("Share this recitation", color = colors.onBackground)
         }
     }
@@ -312,17 +420,9 @@ private fun Credits() {
     )
 }
 
-private val Alert.isWord get() = kind != "vowel"
-
 private val Alert.label
     get() = when (kind) {
-        "left_out" -> if (words.size == 1) "Left out?" else "Skipped?"
+        "left_out" -> if (words.first == words.last) "Left out?" else "Skipped?"
         "word" -> "Different word?"
         else -> "Vowel?"
     }
-
-@Composable
-private fun Alert.color() = if (isWord) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
-
-@Composable
-private fun Alert.background() = if (isWord) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer

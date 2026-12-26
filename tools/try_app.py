@@ -1,9 +1,9 @@
-"""Recites Ad-Duha to the app on a running emulator, checks what it shows and takes screenshots (.github/workflows/try.yml)."""
-import os, re, subprocess, sys, time, urllib.request, zipfile
+"""Recites to the app on a running emulator, checks what it shows and takes screenshots (.github/workflows/try.yml)."""
+import html, json, os, re, subprocess, sys, time, urllib.request, zipfile
 
 APP = "com.ael.rafiqi"
 # Maher Al-Muaiqly's recitation, one file per ayah, from EveryAyah's mirror. Used here only, never shipped.
-AUDIO = "https://github.com/nihomaho9-ui/quran-medine-audio/releases/download/maher-128kbps-v1/093.zip"
+AUDIO = "https://github.com/nihomaho9-ui/quran-medine-audio/releases/download/maher-128kbps-v1/{}.zip"
 os.makedirs("screens", exist_ok=True)
 failed = []
 
@@ -17,8 +17,8 @@ def shot(name):
 
 
 def screen():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    return adb("shell", "cat", "/sdcard/ui.xml").decode("utf8", "ignore")
+    adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")  # leaves no file while the screen keeps changing
+    return html.unescape(adb("shell", "cat", "/sdcard/ui.xml").decode("utf8", "ignore"))
 
 
 def wait_for(pattern, seconds):
@@ -55,8 +55,8 @@ def join(parts, out, filters=""):
                     "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "pcm_s16le", out], check=True)
 
 
-def recite(name, ayahs):
-    """Plays one take to the app and returns everything on its result screen."""
+def recite(name, ayahs, look=lambda: None):
+    """Plays one take to the app and returns everything on its result screen. `look` may read the screen in between."""
     join(ayahs, f"{name}.wav")
     adb("push", f"{name}.wav", "/data/local/tmp/")
     adb("shell", f"cat /data/local/tmp/{name}.wav | run-as {APP} sh -c 'mkdir -p files; cat > files/{name}.wav'")
@@ -64,7 +64,7 @@ def recite(name, ayahs):
     adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", f"{name}.wav")
     time.sleep(3); shot(f"{name}_0_loading")
     # no reading of the screen while it listens: that takes the processor the engine needs, and the reaction time with it
-    time.sleep(25); shot(f"{name}_1_reciting"); time.sleep(6); shot(f"{name}_1_reciting_later"); time.sleep(24)
+    time.sleep(25); shot(f"{name}_1_reciting"); look(); time.sleep(6); shot(f"{name}_1_reciting_later"); time.sleep(24)
     wait_for("words heard", 90); time.sleep(1); shot(f"{name}_2_result")
     text = screen()
     print(name, re.findall(r'text="([^"]*(?:heard|check|reaction|\?|like)[^"]*)"', text))
@@ -72,7 +72,8 @@ def recite(name, ayahs):
 
 
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
-urllib.request.urlretrieve(AUDIO, "ayahs.zip"); zipfile.ZipFile("ayahs.zip").extractall("ayahs")
+for surah in ("092", "093"):
+    urllib.request.urlretrieve(AUDIO.format(surah), "ayahs.zip"); zipfile.ZipFile("ayahs.zip").extractall("ayahs")
 print(adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk").decode())
 adb("logcat", "-c")
 
@@ -98,6 +99,28 @@ check("ayah 7 skipped: 37 words heard", "37 of 40 words heard" in text)
 check("ayah 7 skipped: it says so", "Skipped?" in text and "Ayah 7" in text)
 adb("shell", "cmd", "uimode", "night", "no"); adb("shell", "wm", "density", "reset")
 
+# another surah, its words hidden: Al-Layl, with "idha yaghsha" of ayah 1 said again in ayah 2 instead of "idha tajalla", and a long pause after ayah 5
+LAYL = [f"ayahs/092{a:03}.mp3" for a in range(1, 22)]
+WORDS = [a["w"] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 92]
+join([LAYL[1], LAYL[0]], "wrong.wav", "[0]atrim=0:1.62[a];[1]atrim=1.185[b];[a][b]concat=v=0:a=1")
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "15", "pause.wav"], check=True)
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
+tap("93. Ad-Duha"); check("the list of surahs opens", bool(wait_for("Al-Layl", 20))); shot("surahs"); tap("Al-Layl")
+check("another surah opens", bool(wait_for(re.escape(WORDS[0][0]), 20))); shot("layl")
+tap("Hide words"); check("its words can be hidden", bool(wait_for("by heart", 20)) and WORDS[0][0] not in screen()); shot("hidden")
+
+
+def look():
+    recited = wait_for(re.escape(WORDS[4][-1]), 60); now = screen(); shot("by_heart_1_pause")
+    check("hidden words: what was recited shows, right or wrong", bool(recited) and WORDS[0][0] in now and WORDS[1][2] in now)
+    check("hidden words: what comes next does not", WORDS[5][0] not in now)
+
+
+text = recite("by_heart", [LAYL[0], "wrong.wav"] + LAYL[2:5] + ["pause.wav"] + LAYL[5:], look)
+check("another surah by heart: every word heard", "71 of 71 words heard" in text)
+check("another surah by heart: the wrong word, and nothing else", text.count('?"') == 1 and "Different word?" in text and "Ayah 2" in text)
+tap("Different word\\?"); time.sleep(2); shot("by_heart_3_shown"); check("a tap on it shows it in the text", WORDS[1][2] in screen())
+
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
     return b"running" in adb("shell", "cmd", "appops", "get", APP, "RECORD_AUDIO")
@@ -105,7 +128,7 @@ def recording():
 
 adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
 wait_for("Tap the button", 60); tap("Start"); check("the microphone opens", bool(wait_for("Listening", 20)) and recording()); shot("microphone")
-tap("Stop"); check("silence: no words heard", bool(wait_for("0 of 40 words heard", 30))); shot("silence")
+tap("Stop"); check("silence: no words heard", bool(wait_for("0 of 71 words heard", 30))); shot("silence")
 check("Stop closes the microphone", not recording())
 tap("Recite again"); adb("shell", "input", "keyevent", "HOME"); time.sleep(8)
 check("leaving the app closes the microphone", not recording())
