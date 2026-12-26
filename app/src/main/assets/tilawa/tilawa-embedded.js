@@ -16641,8 +16641,8 @@ var Tilawa = (() => {
  *
  * `text`: the words in order, from wordsOf().
  */
+const SOUNDS = "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"; // both models' outputs in order, after their blank; | begins a word
 const createCheck = (() => {
-  const SOUNDS = "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"; // the model's outputs in order, after its blank; | begins a word
   const KINDS = "ءبتثجحخدذرزسشصضطظعغفقكلمنهويaiu"; // the sounds that are compared: how long a vowel is held or how an n is hummed is tajweed
   const ID = { "|": 0, "~": 0, ں: KINDS.indexOf("ن") + 1 };
   for (const p of SOUNDS) ID[p] ??= KINDS.indexOf(p.toLowerCase()) + 1; // 0: a silence
@@ -16654,6 +16654,7 @@ const createCheck = (() => {
   const LANDED = 24; // sounds that must be read elsewhere before a jump ahead is believed: many ayahs begin alike
   const FAR = 40; // words: a reader who jumps further than this meant to
   const SIZE = 160, AROUND = 40; // words of a long text that are lined up at a time, and how near its edge the reader may come
+  const MORE = 4;
   const LONG = 1500, AGAIN = 80; // sounds after which the lining up starts afresh, and how many of them it hears again
 
   // What it costs to explain what was heard. The cheapest explanation is taken.
@@ -16781,6 +16782,12 @@ const createCheck = (() => {
     return close(Rs, word);
   };
 
+  /** One of `words`, with anything at all before or after it. */
+  const within = (Ls, words, Rs) => {
+    const { add, say, close } = paths(), held = Ls.flatMap((l) => say(l, [0])), any = add(ANY, held), said = words.flatMap((word) => say(word, [...held, any, add(0, [any])]));
+    return close(Rs, [...said, add(ANY, said)]);
+  };
+
   /** How unlikely a layer finds the best of these ways between two frames, in nats. `trace`: also what it hears where anything may stand. */
   const unlikely = (layer, { sound, start, list, ends }, from, to, trace) => {
     const S = sound.length, back = [];
@@ -16809,11 +16816,16 @@ const createCheck = (() => {
     let top = 0; for (let i = 0; i < p.length; i++) { p[i] = Math.log(Math.max(1e-4, p[i])); if (p[i] > p[top]) top = i; }
     return { p, max: p[top], top, name: names[top] };
   };
+  // The rule: how much each layer prefers what it heard to the text, weighed. Above 0 the word is one to check.
+  const TWO = (last, early, n, sure, ending) => 0.309 * last + (0.047 + 2.235 / n) * early - 9.89 * Math.max(-0.15, sure) + (ending ? 2.02 : 0) - 2.23;
+  const THREE = (last, early, third, n, sure, ending) => 0.17 * last + (0.15 + 0.73 / n) * early + (0.01 + 0.5 / n) * third - 1.1 * Math.max(-0.15, sure) + (ending ? 2.3 : 0) - 2.56;
   const uniq = (rows) => [...new Map(rows.map((x) => [x.join(), x])).values()];
-  return (text) => {
+  return (text, ear) => {
+    const asked = new Map(), told = new Map(); // `ear`: a second model can listen again. The stretches it is to hear, and what it heard in them
     const cache = [], rows = { last: [], early: [] }; // for each frame, how likely each layer finds each sound
-    // The ways word `w` may be said. Read on from the word before, a first ء may go unheard.
-    const forms = (w) => cache[w] ??= text[w] && uniq(text[w].forms.flatMap((f) => (f[0] === "ء" ? [f, f.slice(1)] : [f])).map((f) => Array.from(f, (p) => ID[p])));
+    // The ways word `w` may be said. Read on from the word before, a first ء may go unheard. Many readers, in Morocco for one, say ج like
+    // the French j, and the model has no such sound: it hears a ز.
+    const forms = (w) => cache[w] ??= text[w] && uniq(text[w].forms.flatMap((f) => (f[0] === "ء" ? [f, f.slice(1)] : [f])).flatMap((f) => (f.includes("ج") ? [f, f.replaceAll("ج", "ز")] : [f])).map((f) => Array.from(f, (p) => ID[p])));
     const judged = new Map(), instead = new Map(); // verdicts by word and sounds; what was said in place of a word
     let line, from, sounds = 0, warm = 0, kept = new Map(), recent = kept, freed = 0, stirred = 0, first = true, place, sure = 0; // stirred: when the early layer last heard something
 
@@ -16843,7 +16855,9 @@ const createCheck = (() => {
       if (lo + sounds < ENOUGH) said = said.flatMap((f) => [f, f.slice(1), f.slice(2)].filter((x) => x.length > 1)); // the recording may start late...
       if (final && hi === total) said = said.flatMap((f) => [f, f.slice(0, -1), f.slice(0, -2)].filter((x) => x.length > 1)); // ...or stop early
       const f0 = Math.max(0, (heard[Math.max(0, lo - ENOUGH)]?.from ?? 0) - (lo ? 3 : 10)), f1 = Math.min(rows.last.length, rows.early.length, heard[Math.min(total, hi + ENOUGH) - 1].to + (hi < total ? 4 : 14));
-      const layers = [rows.last, rows.early], objections = (g) => layers.map((layer) => unlikely(layer, g, f0, f1));
+      const stretch = `${f0} ${f1}`, again = one && told.get(stretch), third = again?.length;
+      if (one && ear && !again) { asked.set(stretch, [f0, f1]); return { wait: true }; }
+      const hears = [[rows.last, f0, f1], [rows.early, f0, f1], ...(third ? [[again, 0, third]] : [])], objections = (g) => hears.map(([layer, a, b]) => unlikely(layer, g, a, b));
 
       const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), end = (f) => f[f.length - 1];
       // What a layer heard, without what it caught of the words around it: one or two sounds, or all that is compared there.
@@ -16859,25 +16873,28 @@ const createCheck = (() => {
         }
         return false;
       };
-      const free = layers.map((layer) => unlikely(layer, ways(L, null, R), f0, f1, true)), rivals = new Map(); // what may have been said instead
+      const free = hears.map(([layer, a, b]) => unlikely(layer, ways(L, null, R), a, b, true)), rivals = new Map(); // what may have been said instead
       for (const heard of [...free.map((f) => f.said), line.heard.slice(lo, hi).map(({ p }) => ({ id: ID[p], name: p }))]) {
         const said = trim(heard), ids = said.map((s) => s.id);
         if ((ids.length || lo === hi) && !known.some((f) => twice(ids, f))) rivals.set(ids.join(), { ids, names: said.map((s) => s.name) });
       }
-      let written = objections(ways(L, uniq(said), R)), best = null, most = 0;
+      let written = objections(ways(L, uniq(said), R)), best = null, most = -1e9;
       if (rivals.size && one && w && written[1] - free[1].cost > 4) { const b = objections(stumbles(L, forms, w, R)); written = written.map((a, i) => Math.min(a, b[i])); }
-      for (const r of rivals.values()) {
-        const [last, early] = objections(ways(L, [r.ids], R)).map((o, i) => Math.min(20, Math.max(-4, written[i] - o)));
-        if (last + early > most) { most = last + early; best = { ...r, last, early }; }
+      // The word is there with a good deal more around it: he hesitated, or went back a little. That is no other word.
+      if (one && known[0].length > 2 && [...rivals.values()].some((r) => r.ids.length > known[0].length + 2)) { const b = objections(within(L, uniq(said), R)); written = written.map((a, i) => Math.min(a, b[i] + MORE)); }
+      let sure = 0; for (let f = f0; f < f1; f++) sure += rows.early[f].max / (f1 - f0); // 0 in a quiet room, less in a noisy one
+      for (const { ids, names } of rivals.values()) {
+        const [last, early, more] = objections(ways(L, [ids], R)).map((o, i) => Math.min(20, Math.max(-4, written[i] - o)));
+        const ending = names.length && isVowel(end(names)) && known.some((f) => isVowel(KINDS[end(f) - 1]) && f.slice(0, -1).join() === ids.slice(0, -1).join());
+        const score = third ? THREE(last, early, more, known[0].length, sure, ending) : TWO(last, early, known[0].length, sure, ending);
+        if (score > most) { most = score; best = { ids, names, last, early, third: more, ending }; }
       }
-      if (!best) { instead.delete(z); return {}; }
+      if (!best || Math.max(best.last + best.early, best.third ?? 0) <= 0) { instead.delete(z); return {}; }
       instead.set(z, best.ids);
       if (lo === hi) return best.early > 3 ? { kind: "left_out" } : {}; // the last layer passed over it: did the early one hear it?
-      const { names, last, early } = best, rival = best.ids, letters = (f) => f.filter((i) => !isVowel(KINDS[i - 1])).join();
+      const { names, ids: rival } = best, letters = (f) => f.filter((i) => !isVowel(KINDS[i - 1])).join();
       const vowel = known.some((f) => letters(f) === letters(rival)); // only vowels differ
-      const ending = isVowel(end(names)) && known.some((f) => isVowel(KINDS[end(f) - 1]) && f.slice(0, -1).join() === rival.slice(0, -1).join());
-      let sure = 0; for (let f = f0; f < f1; f++) sure += rows.early[f].max / (f1 - f0); // 0 in a quiet room, less in a noisy one
-      if (0.309 * last + (0.047 + 2.235 / known[0].length) * early - 9.89 * Math.max(-0.15, sure) + (ending ? 2.02 : 0) < 2.23) return {};
+      if (most < 0) return {};
       let start = 0; while (start < names.length && (isVowel(names[start]) || names[start] === "ں")) start++; // no word begins with these
       const stop = end(rival) === HAMZA && !known.some((f) => end(f) === HAMZA) ? -1 : undefined;
       const more = known.find((f) => f.length < rival.length && (same(f, rival.slice(0, f.length)) || same(f, rival.slice(-f.length))));
@@ -16914,9 +16931,13 @@ const createCheck = (() => {
       if (stopped && final) rim(next, Math.max(...[...stopped.words.values()].flat()) + 1, total);
       const found = new Map();
       const settle = (w, z, lo, hi, before, after) => {
-        if (lo < warm) return;
+        if (lo < warm || asked.size) return; // a word that waits for the second ear holds up those after it
         const key = [w + from, z, lo + sounds, hi, Math.min(ENOUGH, total - hi), final && hi === total].join(); // judged in a pause: again once more was heard
-        if (!judged.has(key)) judged.set(key, z - w < 6 || lo < hi ? judge(w + from, z + from, lo, hi, before, after, final) : { kind: "left_out" });
+        if (!judged.has(key)) {
+          const verdict = z - w < 6 || lo < hi ? judge(w + from, z + from, lo, hi, before, after, final) : { kind: "left_out" };
+          if (verdict.wait) return;
+          judged.set(key, verdict);
+        }
         for (let x = w; x <= z; x++) found.set(x + from, { ...judged.get(key), lo: lo + sounds });
       };
       const words = [...new Set([...said.keys(), ...left.keys()])].sort((a, b) => a - b);
@@ -16942,6 +16963,13 @@ const createCheck = (() => {
           rows.early.push(heard); if (heard.top && heard.max > -0.7) stirred = rows.early.length;
         }
         for (const { p, start, end } of phonemes) if (p === "|" || p === "~") first = true; else { line.hear({ p, from: start, to: end, first }); first = false; }
+      },
+      /** The stretches the second ear is to listen to, in frames of 40 ms; then ask for the verdicts again. */
+      asks: () => [...asked.values()],
+      /** What it heard from one frame to another: `chance(i, c)` of each sound c, every 20 ms. */
+      hears(from, to, frames, chance) {
+        const key = `${from} ${to}`; asked.delete(key); told.set(key, Array.from({ length: frames }, (_, f) => row(SOUNDS.length + 1, (c) => c, (c) => chance(f, c))));
+        if (told.size > 16) told.delete(told.keys().next().value);
       },
       /** Every word judged so far, in order: { w, kind, heard }. `kind` says what to check: "left_out", "word" or "vowel". `at`: the word Tilawa finds the reader at. */
       verdicts(final, at = from) {
@@ -16974,12 +17002,16 @@ const wordsOf = (ayahs) => ayahs.flatMap((a) => a.p.split("|").map((joined, i, a
   return { ayah: a.a, word: i + 1, forms: [...new Set(forms)].filter(Boolean) };
 }));
 
+const EAR = { url: "", key: "rafiqi-ear/ear.onnx", bytes: 25207889, sha256: "bea354caec603382e09934ca787b09acc2bd3a656cdc46e9dd1db4a0b60c557b" };
 // Tilawa's sessions with the check listening in. What it finds reaches the app as one more event, whenever it changes:
 // { type: "check", v: 2, judged: [[from, to], ...], words: [{ at, kind, heard }] }: every word judged so far, and those of
 // them there is something to check about. Words are counted from 0 in the passage.
+// Before a word is judged a second, smaller model listens to it again (EAR, see the README): sound in, for every 20 ms how
+// likely each sound of SOUNDS is out. Without its file the check goes by what Tilawa heard alone.
 Tilawa = ((tilawa) => ({
   ...tilawa,
   async create(options, host) {
+    const ear = await Promise.resolve().then(() => host.loadModel(EAR)).catch(() => null);
     let file;
     const engine = await tilawa.create({ ...options, recordEvidence: true }, { ...host, loadText: (f) => host.loadText(file = f) });
     const texts = new Map();
@@ -16993,26 +17025,41 @@ Tilawa = ((tilawa) => ({
     const { startMemorization } = engine;
     engine.startMemorization = (passage, policy) => {
       const session = startMemorization(passage, policy), { subscribe, onEnded, pushAudio, end } = session;
-      const text = textOf(passage.surah).filter((w) => w.ayah >= passage.fromAyah && w.ayah <= passage.toAyah), check = createCheck(text);
+      const text = textOf(passage.surah).filter((w) => w.ayah >= passage.fromAyah && w.ayah <= passage.toAyah), check = createCheck(text, ear !== null);
       const places = new Map(text.map((w, i) => [`${w.ayah}:${w.word}`, i])), listeners = new Set();
-      let told = "", at, last = Promise.resolve();
-      const then = (result, final) => last = result.then((events) => {
+      const spent = []; let told = "", at, last = Promise.resolve();
+      const sound = new Float32Array(30 * 16000); let pushed = 0; // the last 30 s, round and round
+      /** What the ear hears between two frames of 40 ms, with a second of sound before them and what there is after them. */
+      const listen = async (from, to) => {
+        const a = Math.max(0, from * 640 - 16000), b = Math.min(pushed, to * 640 + 4800), part = new Float32Array(b - a);
+        if (b - a > 15 * 16000 || pushed - a > sound.length) return check.hears(from, to, 0); // too long for it
+        for (let i = a; i < b; i++) part[i - a] = sound[i % sound.length];
+        const t0 = Date.now(), [out] = await host.run(ear, [{ name: "sound", type: "float32", dims: [1, part.length], data: part.buffer }]), logs = new Float32Array(out.data), size = SOUNDS.length + 1, first = (from * 640 - a) / 320;
+        spent.push([part.length / 16, Date.now() - t0]); if (spent.length > 60) spent.shift();
+        check.hears(from, to, Math.min(2 * (to - from), logs.length / size - first), (i, c) => Math.exp(logs[(first + i) * size + c]));
+      };
+      const then = (result, final) => last = result.then(async (events) => {
         for (const e of events) if (e.type === "position" && e.state === "locked" && e.observed[0]) at = places.get(`${e.observed[0].word.ayah}:${e.observed[0].word.word}`) ?? at;
         const evidence = session.evidence().splice(0); // taken out, so a long recitation does not fill the memory
         if (!evidence.length && !final) return events;
         for (const e of evidence) check.add(e);
+        let found = check.verdicts(final, at);
+        for (let asks; (asks = check.asks()).length; found = check.verdicts(final, at)) for (const [from, to] of asks) await listen(from, to);
         const judged = [], words = [];
-        for (const { w, kind, heard = "" } of check.verdicts(final, at)) {
+        for (const { w, kind, heard = "" } of found) {
           const run = judged[judged.length - 1];
           if (run && run[1] === w - 1) run[1] = w; else judged.push([w, w]);
           if (kind) words.push({ at: w, kind, heard });
         }
-        const event = { type: "check", v: 2, judged, words }, now = JSON.stringify(event);
+        const event = { type: "check", v: 2, judged, words, ear: ear !== null, spent }, now = JSON.stringify(event);
         if (now !== told) { told = now; for (const f of listeners) f(event); }
         return events;
       });
       session.subscribe = (f) => { listeners.add(f); const off = subscribe(f); return () => { listeners.delete(f); off(); }; };
-      session.pushAudio = (...audio) => then(pushAudio(...audio), false);
+      session.pushAudio = (samples, ...rest) => {
+        for (let i = 0; i < samples.length; i++) sound[pushed++ % sound.length] = samples[i];
+        return then(pushAudio(samples, ...rest), false);
+      };
       session.end = () => then(end(), true);
       session.onEnded = (f) => onEnded(() => last.then(f, f)); // not before the last verdicts are out
       return session;

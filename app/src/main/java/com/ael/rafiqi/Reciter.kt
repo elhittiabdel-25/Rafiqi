@@ -152,6 +152,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     private suspend fun follow(session: TilawaSession) = try {
         session.events.collect { e ->
             take = take?.plus(e)
+            if (e is TilawaEvent.Other && e.type == "check") android.util.Log.i("com.ael.rafiqi", e.json.takeLast(3500))
             if (e is TilawaEvent.Position && e.state == "locked" && state == State.Listening) slowestMs = maxOf(slowestMs, SystemClock.elapsedRealtime() - startedAt - e.timeMs)
         }
     } catch (e: TilawaException) {
@@ -268,4 +269,5 @@ private fun folder(app: Application) = File(app.noBackupFilesDir, "tilawa")
 private val ENGINE_FILES = mapOf(
     "model.onnx" to "tilawa-v3-full-c16-l256-int8@1/model.onnx",
     "reference.json" to "reference/ref-v3.json",
+    "ear.onnx" to "rafiqi-ear/ear.onnx", // Rafiqi's own: listens to each word again (EAR in tilawa-embedded.js)
 )
