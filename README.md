@@ -56,6 +56,6 @@ The listening engine is [Tilawa](https://github.com/yazinsai/tilawa) 2.5.1 (MIT)
 
 The model and the reference text are in `assets/engine`, so nothing is downloaded. To change the engine's version, change these together: the library in `app/build.gradle.kts`, the script, the two files in `assets/engine`, and their names in `Reciter.kt`.
 
-GitHub Actions runs the tests and puts an APK on the Releases page after every push, signed with the key in the secret `UPLOAD_KEY`. **Try the app on an emulator** plays recitations to it and puts screenshots on the `screens` branch.
+GitHub Actions runs the tests and puts an APK and a bundle for Google Play on the Releases page after every push, signed with the key in the secret `UPLOAD_KEY`. Run by hand with **play** ticked, it also sends the bundle to the closed test (secret `PLAY_SERVICE_ACCOUNT_JSON`). `store/` holds the texts and pictures of the store page. **Try the app on an emulator** plays recitations to it and puts screenshots on the `screens` branch.
 
 Quran text: [Tanzil Project](https://tanzil.net). Font: Amiri Quran. All licences: `app/src/main/assets/licenses`.

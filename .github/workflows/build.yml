@@ -1,9 +1,11 @@
 name: Build the app
-# Tests, then an APK on the Releases page, to install directly on a phone.
+# Tests, then an APK on the Releases page, to install directly on a phone, and the same app as a bundle for Google Play.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      play: { description: Send it to the closed test on Google Play, type: boolean, default: false }
 permissions:
   contents: write
 jobs:
@@ -18,7 +20,7 @@ jobs:
       - name: Tests of the check for mistakes
         run: node --test tools/check.test.mjs
       # UPLOAD_KEY, in Settings > Secrets and variables > Actions: the key's password, a dot, then the key file as text (base64)
-      - name: Tests, then the signed APK
+      - name: Tests, then the signed app
         env:
           KEY: ${{ secrets.UPLOAD_KEY }}
         run: |
@@ -26,7 +28,7 @@ jobs:
           echo "::add-mask::${KEY%%.*}"
           export UPLOAD_KEY_PATH="$RUNNER_TEMP/upload.p12" UPLOAD_KEY_PASSWORD="${KEY%%.*}"
           echo "${KEY#*.}" | tr -d ' \r\n' | base64 -d > "$UPLOAD_KEY_PATH"
-          gradle :app:testReleaseUnitTest :app:assembleRelease --no-daemon --stacktrace
+          gradle :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
           rm "$UPLOAD_KEY_PATH"
       - name: Release
         env:
@@ -34,4 +36,16 @@ jobs:
         run: |
           V=1.2.${{ github.run_number }}
           mv app/build/outputs/apk/release/app-release.apk Rafiqi-$V.apk
-          gh release create v$V Rafiqi-$V.apk --title "Rafiqi $V" --notes "Test version. The whole Quran, a mode that hides the words until you say them, and a check that catches more wrong words." --target ${{ github.sha }}
+          mv app/build/outputs/bundle/release/app-release.aab Rafiqi-$V.aab
+          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Test version. The whole Quran, a mode that hides the words until you say them, and a check that catches more wrong words." --target ${{ github.sha }}
+      # PLAY_SERVICE_ACCOUNT_JSON: the key of the Play Console service account that may release this app
+      - name: Google Play
+        if: inputs.play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.ael.rafiqi
+          releaseFiles: Rafiqi-*.aab
+          track: alpha
+          status: completed
+          whatsNewDirectory: store/whatsnew

@@ -1,0 +1,24 @@
+Rafiqi: Quran Recitation
+Recite from memory. Rafiqi listens and marks the words to check again.
+Rafiqi listens to you recite the Quran, follows you word by word, and marks the words to check again.
+
+HOW IT WORKS
+Choose a surah, tap Start and recite. Each word turns green as you say it. A word that sounded different, or that you left out, turns red. When you stop, you see what Rafiqi heard. Tap a word to find it in the text.
+
+TEST YOUR MEMORY
+Turn on "Hide words" and the page stays blank. Each word appears about a second after you say it: green if it was right, red if it was wrong or left out.
+
+WHAT IT CHECKS
+• Words left out and ayahs skipped
+• Words said differently, even by one letter or one short vowel
+• All 114 surahs, in the reading of Hafs from Asim
+
+YOUR VOICE STAYS WITH YOU
+• Rafiqi works without internet. Your phone does the listening, and your voice is not sent anywhere.
+• A recitation leaves your phone only if you share it yourself.
+• No account, no ads, free.
+
+GOOD TO KNOW
+Rafiqi is new and can be wrong. It misses some mistakes, and sometimes it marks a word you said correctly. It does not check tajweed yet: doubled letters, long vowels cut short, or ghunna. It helps you revise. It does not replace a teacher.
+
+The Quran text is from the Tanzil Project (tanzil.net). The listening engine is based on Tilawa, an open-source project.

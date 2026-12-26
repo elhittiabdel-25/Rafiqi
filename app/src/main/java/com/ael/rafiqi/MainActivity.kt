@@ -409,7 +409,9 @@ private fun Credits() {
     val link = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
     Text(
         buildAnnotatedString {
-            append("Your voice stays on this phone unless you share it. Quran text: ")
+            append("Your voice stays on this phone unless you share it. ")
+            withLink(LinkAnnotation.Url("https://github.com/elhittiabdel-25/Rafiqi/blob/main/PRIVACY.md", link)) { append("Privacy policy") }
+            append(". Quran text: ")
             withLink(LinkAnnotation.Url("https://tanzil.net", link)) { append("Tanzil Project") }
             append(". Listening: ")
             withLink(LinkAnnotation.Url("https://tilawa.dev", link)) { append("Tilawa") }
