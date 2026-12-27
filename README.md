@@ -15,30 +15,37 @@ Not checked yet: doubled letters (shadda), long vowels cut short, ghunna and the
 
 ## How well it hears
 
-Measured on a computer on 26 December 2026, with the app's own script and model.
+Measured on a computer on 27 December 2026, with the app's own script and model.
 
 The main test is 8.8 hours of recitation from 42 surahs by seven well-known reciters, made to sound like a phone in a room. 2,515 words were replaced by other words in the same reciter's voice.
 
-| What was said instead | Caught | Version 1.1 |
+| What was said instead | Caught | Version 1.2.6 |
 |---|---|---|
-| Another word | 98% | 86% |
-| A word that differs in several letters | 94% | 72% |
-| A word that differs in one letter | 75% | 43% |
-| A word that differs in one short vowel | 91% | 61% |
-| The word with another case ending | 75% | 48% |
-| All together | 85% | 60% |
-| Right words marked by mistake | 7 in 1,000 | 13 in 1,000 |
+| Another word | 96% | 98% |
+| A word that differs in several letters | 92% | 94% |
+| A word that differs in one letter | 68% | 75% |
+| A word that differs in one short vowel | 84% | 91% |
+| The word with another case ending | 71% | 75% |
+| All together | 80% | 85% |
+| Right words marked by mistake | 3 in 1,000 | 7 in 1,000 |
 
-The rule behind this has five weights, fitted on these same recitations. Fitted on six of the reciters and tried on the seventh, it catches as many (85%) and marks 8 right words in 1,000. False alarms depend on the voice: 2 in 1,000 for some reciters, 20 for one of them.
+The second test is 808 short recordings by ordinary readers from many countries, each one marked right or wrong by listeners ([RetaSy](https://huggingface.co/datasets/RetaSy/quranic_audio_dataset)). A word counts where the listeners and a much larger model agree about it: 1,292 right words and 300 wrong ones.
+
+| Ordinary readers | Now | Version 1.2.6 |
+|---|---|---|
+| Right words marked by mistake | 11 in 1,000 | 20 in 1,000 |
+| Wrong words caught | 38% | 43% |
+
+So this version marks about half as many right words, and misses a few more wrong ones. The rule behind it has seven weights and a limit, fitted on these recordings; on readers left out of the fitting it does about the same (80% and 3 in 1,000; 38% and 12 in 1,000).
 
 Other tests:
 
-- One reader on his own phone, Ad-Duha: 15 of the 17 words that sounded different from the text, and no other word marked.
-- Ad-Duha by four reciters with one mistake cut into each take: 48 of 48 words left out, 16 of 16 skipped ayahs, 32 of 32 words from a neighbouring ayah, 12 of 16 vowels. 15 of 4,700 right words were marked, all with one reciter.
-- Yusuf and Ya-Sin, read from beginning to end: 4 of 2,502 words marked.
+- One reader on his own phone, Ad-Duha three times with 11 mistakes made on purpose: all 11 caught, and 2 other words marked.
+- With version 1.2.6, not measured again: Ad-Duha by four reciters with one mistake cut into each take: 48 of 48 words left out, 16 of 16 skipped ayahs, 32 of 32 words from a neighbouring ayah, 12 of 16 vowels. 15 of 4,700 right words were marked, all with one reciter.
+- With version 1.2.6, not measured again: Yusuf and Ya-Sin, read from beginning to end: 4 of 2,502 words marked.
 - The text of all 114 surahs, given to the check as sounds: no word marked, whether the reader stops at each ayah or reads on.
 
-Known limits: one letter or case ending in four is missed. A stumble can be marked as a mistake. A wrong word can be blamed on the one beside it. Not measured yet: mistakes in many real voices, noisy rooms, and children.
+Known limits: about three in ten changed letters and case endings are missed, more with ordinary readers, mostly one letter said for one like it (ض and د, ص and س). ج said like the French j is accepted, so ز said for ج is too. A stumble can be marked as a mistake. A wrong word can be blamed on the one beside it. Not measured yet: mistakes in many real voices, noisy rooms, and children.
 
 The screen follows about half a second behind the voice; the model needs to hear that much. Whether a word was right shows 0.8 s after it for half of the words, and within 1.4 s for nine in ten, because the check waits for the next few sounds. The result screen shows the slowest reaction on your phone.
 
@@ -52,9 +59,9 @@ The screen follows about half a second behind the voice; the model needs to hear
 | `MainActivity.kt` | the screen |
 | `assets/tilawa/tilawa-embedded.js` | the listening engine's script; Rafiqi's own check for mistakes is at the end |
 
-The listening engine is [Tilawa](https://github.com/yazinsai/tilawa) 2.5.1 (MIT) with its larger model. Tilawa turns the voice into sounds and follows the reader. The model has learned the whole Quran, so its last layer often hears the right word when another one was said, and Tilawa's own checks let it pass. Rafiqi also listens to an early layer of the same model, which is rougher and has no such habit, and compares both with the text. Tilawa 3.0.0 is newer but understood the reader above less well, and its authors no longer develop 2.x.
+The listening engine is [Tilawa](https://github.com/yazinsai/tilawa) 2.5.1 (MIT) with its larger model. Tilawa turns the voice into sounds and follows the reader. The model has learned the whole Quran, so its last layer often hears the right word when another one was said, and Tilawa's own checks let it pass. Rafiqi also listens to an early layer of the same model, which is rougher and has no such habit, and compares both with the text. Before a word is judged, a second and smaller model of Rafiqi's own (`ear.onnx`, 20 million weights) listens to it again. It writes down the sounds it hears and was trained on ordinary readers, reciters whose words were cut up and mixed, and plain Arabic speech, so that it does not put mistakes right by itself. Tilawa 3.0.0 is newer but understood the reader above less well, and its authors no longer develop 2.x.
 
-The model and the reference text are in `assets/engine`, so nothing is downloaded. To change the engine's version, change these together: the library in `app/build.gradle.kts`, the script, the two files in `assets/engine`, and their names in `Reciter.kt`.
+The model and the reference text are in `assets/engine`, so nothing is downloaded. To change the engine's version, change these together: the library in `app/build.gradle.kts`, the script, `model.onnx` and `reference.json` in `assets/engine`, and their names in `Reciter.kt`.
 
 GitHub Actions runs the tests and puts an APK and a bundle for Google Play on the Releases page after every push, signed with the key in the secret `UPLOAD_KEY`. Run by hand with **play** ticked, it also sends the bundle to the closed test (secret `PLAY_SERVICE_ACCOUNT_JSON`). `store/` holds the texts and pictures of the store page. **Try the app on an emulator** plays recitations to it and puts screenshots on the `screens` branch.
 

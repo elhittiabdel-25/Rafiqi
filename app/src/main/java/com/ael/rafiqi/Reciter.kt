@@ -268,4 +268,5 @@ private fun folder(app: Application) = File(app.noBackupFilesDir, "tilawa")
 private val ENGINE_FILES = mapOf(
     "model.onnx" to "tilawa-v3-full-c16-l256-int8@1/model.onnx",
     "reference.json" to "reference/ref-v3.json",
+    "ear.onnx" to "rafiqi-ear/ear.onnx", // Rafiqi's own: listens to each word again (EAR in tilawa-embedded.js)
 )

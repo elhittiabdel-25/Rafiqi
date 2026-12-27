@@ -1,5 +1,3 @@
-First version of Rafiqi:
-• Recite any of the 114 surahs and it follows you word by word.
-• Words you left out or said differently turn red.
-• Hide the words to test your memory.
-• Works without internet: your voice stays on your phone.
+• Fewer false alarms: a second model listens to each word again before it turns red. In our tests with ordinary readers, right words marked by mistake went down by almost half.
+• Hesitating on a word is less often taken for a mistake.
+• The app now says that it checks the reading of Hafs.

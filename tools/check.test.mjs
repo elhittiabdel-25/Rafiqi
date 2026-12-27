@@ -18,22 +18,29 @@ function surah(number) {
   return { text, ayahs, changed, whole: ayahs(1, all.length) };
 }
 
-/** What the check names after these sounds, words apart. "…" is a pause; `early` is what the early layer hears when it differs; `place` is where Tilawa finds the reader after each word; `shown` gets how many words were judged by then. */
-function recite(text, said, early = said, place = () => undefined, shown = []) {
-  const check = createCheck(text), words = said.split(" "), heard = early.split(" ");
+/** What the check names after these sounds, words apart. "…" is a pause; `early` is what the early layer hears when it differs; `place` is where Tilawa finds the reader after each word; `shown` gets how many words were judged by then; `third` is what the second model hears when it listens again. */
+function recite(text, said, early = said, place = () => undefined, shown = [], third = null) {
+  const check = createCheck(text, third !== null), again = [], words = said.split(" "), heard = early.split(" ");
   assert.equal(words.length, heard.length, "both layers hear the same words apart: write several in one with +");
   // Each sound is clear for one frame, then nothing for one frame. Word by word, as on the phone, so that the layers stay together.
   const layer = (sounds) => Array.from(sounds.replaceAll("+", "")).flatMap((p) => (p === "…" ? Array(25).fill(0) : [SOUNDS.indexOf(p) + 1, 0]));
   const log = (id) => Array.from({ length: 38 }, (_, i) => Math.log(i === id ? 0.95 : 0.0001));
+  const verdicts = (...a) => {
+    for (;;) {
+      const found = check.verdicts(...a), asks = check.asks(); if (!asks.length) return found;
+      for (const [from, to] of asks) check.hears(from, to, 2 * (Math.min(to, again.length) - from), (i, c) => (c === again[from + (i >> 1)] ? 0.95 : 0.0001));
+    }
+  };
   let frame = 0;
   words.forEach((word, i) => {
     const last = layer(word), first = layer(heard[i]), frames = Math.max(last.length, first.length), phonemes = [{ p: "|", start: frame, end: frame }]; let at = frame;
     for (const p of word) if (p === "…") at += 25; else if (p !== "+") { phonemes.push({ p, start: at, end: at }); at += 2; }
+    if (third) { const ear = layer(third.split(" ")[i]); for (let k = 0; k < frames; k++) again.push(ear[k] ?? 0); }
     while (last.length < frames) last.push(0); while (first.length < frames) first.push(0); frame += frames;
     check.add({ phonemes, posteriors: { k: 2, nFrames: frames, ids: last.flatMap((id) => [id, id ? 0 : 1]), probs: last.flatMap(() => [0.95, 0.0001]) }, heads: { vocab: 38, nFrames: frames, inter1: first.flatMap(log) } });
-    shown.push(check.verdicts(false, place(i)).length);
+    shown.push(verdicts(false, place(i)).length);
   });
-  const all = check.verdicts(true);
+  const all = verdicts(true);
   return { flags: all.filter((v) => v.kind).map((v) => `${text[v.w].ayah}:${text[v.w].word} ${v.kind} ${v.heard ?? ""}`.trim()), judged: all.length };
 }
 
@@ -44,7 +51,7 @@ test("said as written: nothing to check, in short surahs, long ones and the one 
 });
 
 test("a different word, even by one letter", () => {
-  for (const [at, said] of [["2:3", "يaغشA"], ["4:5", "لءAخiرaتi"], ["6:2", "يaزiدكa"], ["8:3", "فaءaغشA"], ["10:4", "تaقهaر"], ["11:4", "فaسaبiح"], ["1:1", "وaشaمسi"]]) {
+  for (const [at, said] of [["2:3", "يaغشA"], ["4:5", "لءAخiرaتi"], ["6:2", "يaعiدكa"], ["8:3", "فaءaغشA"], ["10:4", "تaقهaر"], ["11:4", "فaسaبiح"], ["1:1", "وaشaمسi"]]) {
     assert.deepEqual(check(changed({ [at]: said })), [`${at} word ${said}`]);
   }
 });
@@ -119,4 +126,15 @@ test("a long surah: mistakes far apart, going back a page, and starting again so
   const jump = recite(text, `${ayahs(1, 5)}… ${ayahs(255, 257)}`, undefined, (i) => (i < upTo(6) + 9 ? Math.min(i, upTo(6) - 1) : upTo(255) + i - upTo(6))); // Tilawa needs a few words to find the reader again
   assert.deepEqual(jump.flags, []);
   assert.ok(jump.judged >= upTo(6) + upTo(258) - upTo(255) - 3, "all but the last few words before the jump are judged");
+});
+
+test("ج said like the French j, which the model hears as ز, is right", () => {
+  assert.deepEqual(check(changed({ "6:2": "يaزiدكa" })), []);
+});
+
+test("the second model listens again: it settles what the early layer alone objects to", () => {
+  const right = ayahs(1, 11), said = changed({ "3:3": "رaبiكa" }), flags = (third) => recite(duha.text, right, said, undefined, [], third).flags;
+  assert.deepEqual(recite(duha.text, right, right, undefined, [], right).flags, []);
+  assert.deepEqual(flags(said), ["3:3 vowel رaبiكa"]);
+  const wrong = changed({ "8:3": "فaوaقA" }); assert.deepEqual(recite(duha.text, right, wrong, undefined, [], wrong).flags, ["8:3 word فaوaقA"]);
 });
