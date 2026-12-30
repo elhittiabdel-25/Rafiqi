@@ -2,6 +2,7 @@ package com.ael.rafiqi
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ class Listen(private val scope: CoroutineScope, private val folder: File) {
                     setDataSource(file.path)
                     prepare() // a small file on the phone
                     start()
+                    playbackParams = PlaybackParams().setPitch(1f).setSpeed(1.25f) // the pace of the same recitation in Re-Iman, chosen by ear
                 }
                 state = State.Playing
             } catch (_: IOException) {

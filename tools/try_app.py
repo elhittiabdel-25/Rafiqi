@@ -158,16 +158,17 @@ check("it says that this uses the internet", bool(wait_for("This uses the intern
 check("the ayah plays", bool(wait_for(r"Stop ayah \d", 20)) or b"state:started" in adb("shell", "dumpsys", "audio")); shot("hear")
 tap("Close")
 
-# the other languages
+# the other languages, with ayah 7 skipped again each time, so that it is a passage to practise by then
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60); tap("Ayahs 6 to 8"); tap("Whole surah"); time.sleep(3)
 for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلمات")):
     adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", language)
-    adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "part.wav")
-    check(f"the app speaks {language}", bool(wait_for(word, 60))); time.sleep(20); shot(f"{language}_result")
+    adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "skipped.wav")
+    check(f"the app speaks {language}", bool(wait_for(word, 60))); wait_for({"fr": "37 mots entendus sur 40", "ar": "37 من 40"}[language], 120); time.sleep(1); shot(f"{language}_result")
     now = screen(); check(f"only 0-9 in {language}", not re.search("[٠-٩۰-۹]", " ".join(re.findall(r'text="([^"]*)"', now))))
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); time.sleep(12)
-    tap({"fr": "Historique", "ar": "السجل"}[language]); time.sleep(3); shot(f"{language}_history")
+    tap({"fr": "Historique", "ar": "السجل"}[language]); check(f"ayah 7 is to be practised, in {language}", bool(wait_for({"fr": "Mots à travailler", "ar": "كلمات تحتاج إلى مراجعة"}[language], 10))); shot(f"{language}_history")
 adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en")
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60); tap("Ayahs 6 to 8"); tap("Whole surah")
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
 
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
