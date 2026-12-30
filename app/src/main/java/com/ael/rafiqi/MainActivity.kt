@@ -218,7 +218,7 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
     val surah = take?.surah
     val span = take?.span?.takeIf { reciter.done }
     // The result comes first, then only the part of the surah that was recited: nobody has to scroll through Al-Baqarah to find it.
-    val all = remember(surah, take?.ayahs) { take?.run { surah.passages(ayahs) }.orEmpty() }
+    val all = remember(surah, take?.ayahs) { take?.let { it.surah.passages(it.ayahs) }.orEmpty() }
     val passages = all.filter { span == null || surah!!.ayahOf(span.first) <= it.last && it.first <= surah.ayahOf(span.last) }
     val basmala = if (surah == null || surah.title.number == 1 || surah.title.number == 9 || passages.first().first != 1) 0 else 1 // the first ayah of Al-Fatihah, not in At-Tawbah
     val report = if (take != null && reciter.done) take.toCheck.size + 2 else 0 // items above the text
