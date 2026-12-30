@@ -77,4 +77,13 @@
     <string name="tap_to_correct">Tap a word to correct it.</string>
     <string name="now_mistake">%1$s: a mistake, noted. Tap it again to undo.</string>
     <string name="now_right">%1$s: right, noted. Tap it again to undo.</string>
+    <string name="hear_here">Hear ayah %1$s</string>
+    <string name="husary">%1$s, read by Al-Husary</string>
+    <string name="download">Download (%1$s MB)</string>
+    <string name="download_text">Download this surah once (%1$s MB), then hear its ayahs without internet.\n\nThe sound comes from the Islamic Network, a free service, which sees your internet address and what you download. Mobile data may be used. Keep Rafiqi open until it is done.</string>
+    <string name="downloading">Downloading: %1$s of %2$s ayahs. You can close this and go on, but keep Rafiqi open.</string>
+    <string name="downloaded">This surah is on your phone (%1$s MB). Its ayahs play without internet.</string>
+    <string name="download_failed">It stopped after %1$s of %2$s ayahs. Check the internet and the free space, then download again: it goes on from there.</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
 </resources>

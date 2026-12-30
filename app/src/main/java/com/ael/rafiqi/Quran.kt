@@ -5,11 +5,13 @@ import org.json.JSONArray
 
 const val BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 
-/** A surah in the list to choose from. */
-data class Title(val number: Int, val name: String, val arabic: String, val ayahs: Int)
+/** A surah in the list to choose from. [megabytes]: the size of Al-Husary's recitation of it. */
+data class Title(val number: Int, val name: String, val arabic: String, val ayahs: Int, val megabytes: Int)
 
-/** Its lines hold a surah's name, its Arabic name and its number of ayahs. */
-fun readTitles(tsv: String): List<Title> = tsv.trim().lines().mapIndexed { i, line -> line.split('\t').let { (name, arabic, ayahs) -> Title(i + 1, name, arabic, ayahs.toInt()) } }
+/** Its lines hold a surah's name, its Arabic name, its number of ayahs and the megabytes of its recitation. */
+fun readTitles(tsv: String): List<Title> = tsv.trim().lines().mapIndexed { i, line ->
+    line.split('\t').let { (name, arabic, ayahs, megabytes) -> Title(i + 1, name, arabic, ayahs.toInt(), megabytes.toInt()) }
+}
 
 /** The text of a surah: for each ayah, its words. Words are also counted from 0 through the whole surah, as the check counts them. */
 class Surah(val title: Title, val ayahs: List<List<String>>) {

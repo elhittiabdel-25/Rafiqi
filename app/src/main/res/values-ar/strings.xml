@@ -77,4 +77,13 @@
     <string name="tap_to_correct">اضغط على كلمة لتصحيحها.</string>
     <string name="now_mistake">%1$s: سُجّلت خطأً. اضغط عليها مرة أخرى للتراجع.</string>
     <string name="now_right">%1$s: سُجّلت صحيحةً. اضغط عليها مرة أخرى للتراجع.</string>
+    <string name="hear_here">استمع إلى الآية %1$s</string>
+    <string name="husary">%1$s بصوت الحصري</string>
+    <string name="download">تحميل (%1$s م.ب)</string>
+    <string name="download_text">حمّل هذه السورة مرة واحدة (%1$s م.ب)، ثم استمع إلى آياتها من دون إنترنت.\n\nيأتي الصوت من Islamic Network، وهي خدمة مجانية ترى عنوانك على الإنترنت وما تحمّله. وقد تُستعمل بيانات الهاتف. أبقِ رفيقي مفتوحًا حتى ينتهي التحميل.</string>
+    <string name="downloading">يُحمّل: %1$s من %2$s آية. يمكنك إغلاق هذه النافذة والمتابعة، لكن أبقِ رفيقي مفتوحًا.</string>
+    <string name="downloaded">هذه السورة محفوظة على هاتفك (%1$s م.ب)، وتُسمع آياتها من دون إنترنت.</string>
+    <string name="download_failed">توقّف التحميل بعد %1$s من %2$s آية. تحقّق من الإنترنت والمساحة المتاحة ثم أعد التحميل، وسيكمل من حيث توقّف.</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">احذف</string>
 </resources>

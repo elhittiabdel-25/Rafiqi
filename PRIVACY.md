@@ -2,7 +2,7 @@
 
 Effective 30 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 
-**Rafiqi collects no data.** It listens to your recitation on your phone and never sends it anywhere. It uses the internet for one thing only: to play a reciter's ayah when you ask for it.
+**Rafiqi collects no data.** It listens to your recitation on your phone and never sends it anywhere. It uses the internet for one thing only: to play or download a reciter's ayahs when you ask for them.
 
 ## Your voice
 
@@ -16,7 +16,8 @@ Effective 30 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 - When you tap "Hear ayah", the app downloads that ayah's sound from the Islamic Network (`cdn.islamic.network`), a free service. It asks you before the first time.
 - Like any website, that service sees your internet address and which ayah was asked for. We do not see it. Your voice, your results and your history are not part of the request. [Their terms](https://alquran.cloud/terms-and-conditions) apply.
 - The sound is kept in the app's cache on your phone, so the same ayah is not downloaded again while it is there.
-- If you never tap it, the app never uses the internet.
+- "Audio" downloads a whole surah in the same way, after showing you its size. It stays on your phone until you delete it there or uninstall the app.
+- If you never use these two, the app never uses the internet.
 
 ## What else stays on your phone
 
@@ -32,7 +33,7 @@ Nothing. There is no account, no advertising, no analytics and no tracking.
 ## Permissions
 
 - Microphone, to hear your recitation. Without it the app can show the text, but it cannot listen.
-- Internet, only to play a reciter's ayah when you ask for it.
+- Internet, only to play or download a reciter's ayahs when you ask for them.
 
 ## Children
 

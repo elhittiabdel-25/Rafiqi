@@ -173,6 +173,16 @@ check("it says that this uses the internet", bool(wait_for("This uses the intern
 check("the ayah plays", bool(wait_for(r"Stop ayah \d", 20)) or b"state:started" in adb("shell", "dumpsys", "audio")); shot("hear")
 tap("Close")
 
+# a whole surah kept on the phone, then heard with the network off
+tap("Audio"); check("it says how big the surah is", bool(wait_for(r"Download \(\d+ MB\)", 10))); shot("audio"); tap(r"Download \(\d+ MB\)"); time.sleep(1); shot("audio_running")
+check("the surah is downloaded", bool(wait_for("This surah is on your phone", 120))); shot("audio_done"); tap("Close")
+adb("shell", "svc", "wifi", "disable"); adb("shell", "svc", "data", "disable"); adb("shell", "run-as", APP, "rm", "-rf", "cache/ayahs"); time.sleep(3)
+text = re.search(rf'text="{first}[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+if text: adb("shell", "input", "tap", str((int(text[1]) + int(text[3])) // 2 + 20), str(int(text[2]) + 90))
+wait_for(r'text="Hear ayah \d+"', 10); tap(r"Hear ayah \d+")
+check("an ayah of it plays without internet", bool(wait_for(r"Stop ayah \d", 10))); shot("offline"); tap("Close")
+adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable")
+
 # the other languages, with ayah 7 skipped again each time, so that it is a passage to practise by then
 adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60); tap("Ayahs 6 to 8"); tap("Whole surah"); time.sleep(3)
 for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلمات")):

@@ -11,6 +11,7 @@ Listening runs on the phone, without internet, and a recitation leaves the phone
 - You can recite a whole surah or some ayahs of it, such as 142 to 150 of Al-Baqarah.
 - **History** lists your recitations, and the words that were marked in at least 2 of the last 5 times you recited them.
 - **Hear ayah** plays it as Mahmoud Khalil Al-Husary reads it, from the [Islamic Network](https://alquran.cloud) (free for personal and educational use; the recitations belong to their reciters).
+- **Audio** keeps his recitation of a surah on the phone, to hear it without internet. The size is shown first.
 - The app is in English, French and Arabic, following the phone.
 - It checks for words left out, skipped ayahs, and words said differently, even by one letter or one short vowel.
 - A mistake you go back and put right disappears.

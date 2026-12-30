@@ -77,4 +77,13 @@
     <string name="tap_to_correct">Touchez un mot pour le corriger.</string>
     <string name="now_mistake">%1$s : erreur, c\'est noté. Touchez-le encore pour annuler.</string>
     <string name="now_right">%1$s : juste, c\'est noté. Touchez-le encore pour annuler.</string>
+    <string name="hear_here">Écouter le verset %1$s</string>
+    <string name="husary">%1$s, par Al-Husary</string>
+    <string name="download">Télécharger (%1$s Mo)</string>
+    <string name="download_text">Téléchargez cette sourate une fois (%1$s Mo), puis écoutez ses versets sans internet.\n\nLe son vient d\'Islamic Network, un service gratuit, qui voit votre adresse internet et ce que vous téléchargez. Des données mobiles peuvent être utilisées. Gardez Rafiqi ouvert jusqu\'à la fin.</string>
+    <string name="downloading">Téléchargement : %1$s versets sur %2$s. Vous pouvez fermer ceci et continuer, mais gardez Rafiqi ouvert.</string>
+    <string name="downloaded">Cette sourate est sur votre téléphone (%1$s Mo). Ses versets s\'écoutent sans internet.</string>
+    <string name="download_failed">Arrêté après %1$s versets sur %2$s. Vérifiez internet et l\'espace libre, puis relancez : il reprendra de là.</string>
+    <string name="cancel">Annuler</string>
+    <string name="delete">Supprimer</string>
 </resources>

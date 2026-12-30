@@ -43,6 +43,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -258,13 +259,16 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
             }
         }
         var choosing by remember { mutableStateOf(false) }
+        var audio by remember { mutableStateOf(false) }
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton({ choosing = true }, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
                 if (take != null) Text(ayahs(take.ayahs))
                 Text(" ▾", Modifier.clearAndSetSemantics {})
             }
+            TextButton({ audio = true }, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.audio)) }
             TextButton(history, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.history)) }
         }
+        if (audio && surah != null) Audio(reciter, surah.title) { audio = false }
         if (choosing && take != null) Range(take, { choosing = false }) { reciter.open(take.surah.title, it); choosing = false }
         LazyColumn(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth(), list, PaddingValues(vertical = 12.dp)) {
             if (take != null) {
@@ -356,11 +360,12 @@ private fun Hear(reciter: Reciter, ayah: Int) {
     val listen = reciter.listen
     val number = reciter.number(ayah)
     val now = listen.state.takeIf { listen.ayah == number }
+    val here = listen.has(number)
     var asking by remember { mutableStateOf(false) }
     TextButton(
-        { if (now == Listen.State.Loading || now == Listen.State.Playing) listen.stop() else if (reciter.internet) listen.play(number) else asking = true },
+        { if (now == Listen.State.Loading || now == Listen.State.Playing) listen.stop() else if (reciter.internet || here) listen.play(number) else asking = true },
         Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp),
-    ) { Text(stringResource(when (now) { Listen.State.Loading -> R.string.hear_loading; Listen.State.Playing -> R.string.hear_stop; else -> R.string.hear }, ayah)) }
+    ) { Text(stringResource(when (now) { Listen.State.Loading -> R.string.hear_loading; Listen.State.Playing -> R.string.hear_stop; else -> if (here) R.string.hear_here else R.string.hear }, ayah)) }
     if (now == Listen.State.Failed) Text(stringResource(R.string.hear_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     if (asking) AlertDialog(
         { asking = false },
@@ -368,6 +373,37 @@ private fun Hear(reciter: Reciter, ayah: Int) {
         dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.not_now)) } },
         title = { Text(stringResource(R.string.internet_title)) },
         text = { Text(stringResource(R.string.internet_text)) },
+    )
+}
+
+/** Keeps the recitation of a surah on the phone, so that its ayahs can be heard without internet. */
+@Composable
+private fun Audio(reciter: Reciter, title: Title, close: () -> Unit) {
+    val listen = reciter.listen
+    val numbers = reciter.numbers(title)
+    val download = listen.download
+    val running = download?.takeUnless { it.failed }
+    val here = running == null && listen.hasAll(numbers)
+    AlertDialog(
+        close,
+        confirmButton = {
+            when {
+                running != null -> TextButton({ listen.cancelDownload() }) { Text(stringResource(R.string.cancel)) }
+                here -> TextButton({ listen.delete(numbers) }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                else -> TextButton({ listen.download(title, numbers) }) { Text(stringResource(R.string.download, title.megabytes)) }
+            }
+        },
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.close)) } },
+        title = { Text(stringResource(R.string.husary, (running?.title ?: title).shown())) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (running != null) {
+                    Text(stringResource(R.string.downloading, running.done, running.title.ayahs))
+                    LinearProgressIndicator({ running.done / running.title.ayahs.toFloat() }, Modifier.fillMaxWidth())
+                } else Text(stringResource(if (here) R.string.downloaded else R.string.download_text, title.megabytes))
+                if (running == null && download != null && download.title == title) Text(stringResource(R.string.download_failed, download.done, title.ayahs), color = MaterialTheme.colorScheme.error)
+            }
+        },
     )
 }
 

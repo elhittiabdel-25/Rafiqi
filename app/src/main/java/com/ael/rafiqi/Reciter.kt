@@ -70,7 +70,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     var internet
         get() = online
         set(yes) { online = yes; settings.edit().putBoolean("online", yes).apply() }
-    val listen = Listen(viewModelScope, File(app.cacheDir, "ayahs"))
+    val listen = Listen(viewModelScope, File(app.cacheDir, "ayahs"), File(app.filesDir, "ayahs"))
 
     private val historyFile = AtomicFile(File(app.filesDir, "history.jsonl"))
     private val oneByOne = Dispatchers.IO.limitedParallelism(1) // so that an older history is never written over a newer one
@@ -136,7 +136,10 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     /** The number of an ayah of the open surah, counted from 1 through the whole Quran. */
-    fun number(ayah: Int) = titles.take(take!!.surah.title.number - 1).sumOf { it.ayahs } + ayah
+    fun number(ayah: Int) = numbers(take!!.surah.title).first + ayah - 1
+
+    /** The numbers of all the ayahs of a surah. */
+    fun numbers(title: Title) = titles.take(title.number - 1).sumOf { it.ayahs }.let { before -> before + 1..before + title.ayahs }
 
     fun clearHistory() = keepHistory(emptyList())
 
