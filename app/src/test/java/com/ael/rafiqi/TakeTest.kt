@@ -85,7 +85,7 @@ class TakeTest {
     }
 
     @Test fun `some ayahs of a surah - the check counts from the first of them`() {
-        val take = Take(duha, 6..8) + check("[[0,8]]", leftOut(3), leftOut(4), leftOut(5))
+        val take = Take(duha, 6..8) + check("[[0,9]]", leftOut(4), leftOut(5), leftOut(6))
         assertEquals(listOf(duha.first(6)..duha.first(9) - 1), take.judged)
         assertEquals(listOf(duha.first(7)..duha.first(8) - 1), take.toCheck.map { it.words })
         val long = surah(2)
