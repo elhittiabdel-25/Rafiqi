@@ -3,14 +3,16 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- the engine is inside the app: no network, so a recitation leaves the phone only when it is shared -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- only to fetch a reciter's ayah when the user asks to hear one (Listen.kt); the engine is inside the app and needs no network -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="Rafiqi"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales"
+        android:supportsRtl="true"
         android:theme="@style/Theme.Rafiqi">
         <activity
             android:name=".MainActivity"

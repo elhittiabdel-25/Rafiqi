@@ -8,6 +8,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
+import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -50,6 +51,9 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** True once a recitation has ended: its result stays up until the next one. */
     var done by mutableStateOf(false)
         private set
+    /** The recitations so far, the latest first. */
+    var history by mutableStateOf(emptyList<Past>())
+        private set
     /** The longest time between a word being said and the screen showing it, to see whether this phone keeps up. */
     var slowestMs by mutableStateOf(0L)
         private set
@@ -61,6 +65,16 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         get() = hidden
         set(on) { hidden = on; settings.edit().putBoolean("hide", on).apply() }
 
+    private var online by mutableStateOf(settings.getBoolean("online", false))
+    /** Whether the user was told that hearing an ayah uses the internet, and agreed. */
+    var internet
+        get() = online
+        set(yes) { online = yes; settings.edit().putBoolean("online", yes).apply() }
+    val listen = Listen(viewModelScope, File(app.cacheDir, "ayahs"))
+
+    private val historyFile = AtomicFile(File(app.filesDir, "history.jsonl"))
+    private val oneByOne = Dispatchers.IO.limitedParallelism(1) // so that an older history is never written over a newer one
+
     private var tilawa: Tilawa? = null
     private var startedAt = 0L
 
@@ -69,7 +83,9 @@ class Reciter(app: Application) : AndroidViewModel(app) {
 
     /** See [Take.correct]. */
     fun correct(at: Int) {
-        if (done) take = take?.correct(at)
+        if (!done) return
+        take = take?.correct(at)
+        history.firstOrNull()?.let { last -> take?.past(last.time)?.let { keepHistory(listOf(it) + history.drop(1)) } } // the latest one is this one
     }
 
     /** The last recitation as a 16 kHz mono WAV file, to share it. */
@@ -88,7 +104,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                     unpackEngine(getApplication())
                     readTitles(getApplication<Application>().assets.open("surahs.tsv").reader().use { it.readText() })
                 }
-                show(titles[settings.getInt("surah", 93) - 1])
+                history = withContext(oneByOne) { if (historyFile.baseFile.exists()) readHistory(historyFile.readFully().decodeToString()) else emptyList() }
+                show(titles[settings.getInt("surah", 93) - 1], settings.getInt("from", 1)..settings.getInt("to", Int.MAX_VALUE))
                 // The word verifier belongs to the engine's own checks, which Rafiqi's take the place of (tilawa-embedded.js).
                 tilawa = Tilawa.create(getApplication(), TilawaOptions(tier = "full", telemetry = false, extra = mapOf("wordVerifier" to false)))
                 state = State.Ready
@@ -100,39 +117,66 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Opens another surah. */
-    fun open(title: Title) {
+    /** Opens a surah, or some [ayahs] of it. */
+    fun open(title: Title, ayahs: IntRange = 1..title.ayahs) {
         if (state != State.Ready) return
-        settings.edit().putInt("surah", title.number).apply()
-        viewModelScope.launch { show(title) }
+        settings.edit().putInt("surah", title.number).putInt("from", ayahs.first).putInt("to", ayahs.last).apply()
+        listen.stop()
+        viewModelScope.launch { show(title, ayahs) }
     }
 
-    private suspend fun show(title: Title) {
+    private suspend fun show(title: Title, ayahs: IntRange) {
+        val surah = take?.surah?.takeIf { it.title == title }
         take = null
         done = false
-        take = Take(withContext(Dispatchers.IO) { readSurah(File(folder(getApplication()), "reference/ref-v3.json"), title) })
+        take = Take(
+            surah ?: withContext(Dispatchers.IO) { readSurah(File(folder(getApplication()), "reference/ref-v3.json"), title) },
+            ayahs.first.coerceIn(1, title.ayahs)..ayahs.last.coerceIn(1, title.ayahs),
+        )
+    }
+
+    /** The number of an ayah of the open surah, counted from 1 through the whole Quran. */
+    fun number(ayah: Int) = titles.take(take!!.surah.title.number - 1).sumOf { it.ayahs } + ayah
+
+    fun clearHistory() = keepHistory(emptyList())
+
+    private fun keepHistory(all: List<Past>) {
+        history = all.take(500)
+        val text = history.joinToString("\n") { it.json() }
+        viewModelScope.launch(oneByOne) {
+            val file = historyFile.startWrite()
+            try {
+                file.write(text.toByteArray())
+                historyFile.finishWrite(file)
+            } catch (_: IOException) {
+                historyFile.failWrite(file) // no room left: the older history stays
+            }
+        }
     }
 
     private fun fail(e: Exception) {
-        problem = "Rafiqi could not get ready to listen. (${e.message})"
+        problem = getApplication<Application>().getString(R.string.not_ready, e.message)
         state = State.Failed
     }
 
     /** Listens to the microphone until [stop], or to a [clip] when tools/try_app.py tries the app on an emulator. */
     fun start(clip: File? = null) {
         val engine = tilawa
-        val surah = take?.surah
-        if (state != State.Ready || engine == null || surah == null) return
+        val chosen = take
+        if (state != State.Ready || engine == null || chosen == null) return
+        val surah = chosen.surah
+        val time = System.currentTimeMillis()
+        listen.stop()
         state = State.Opening
         problem = null
-        take = Take(surah)
+        take = Take(surah, chosen.ayahs)
         done = false
         slowestMs = 0
         ending = CompletableDeferred()
         viewModelScope.launch {
             var session: TilawaSession? = null
             try {
-                session = engine.startMemorization(Passage(surah.title.number, 1, surah.ayahs.size))
+                session = engine.startMemorization(Passage(surah.title.number, chosen.ayahs.first, chosen.ayahs.last))
                 val following = launch(start = CoroutineStart.UNDISPATCHED) { follow(session) }
                 keep(surah.title) { sound -> if (clip == null) record(session, sound) else play(session, sound, clip) }
                 state = State.Finishing
@@ -146,6 +190,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                 session?.dispose()
             }
             done = problem == null || take?.heard != 0
+            take?.past(time)?.let { keepHistory(listOf(it) + history) }
             state = State.Ready
         }
     }
@@ -175,10 +220,10 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         // VOICE_RECOGNITION: the sound as it is, without noise suppression. The buffer holds 10 s for a phone that falls behind.
         val microphone = try {
             AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION).setAudioFormat(format).setBufferSizeInBytes(20 * RATE).build()
-        } catch (_: UnsupportedOperationException) { throw IOException(BUSY) }
+        } catch (_: UnsupportedOperationException) { throw IOException(getApplication<Application>().getString(R.string.microphone_busy)) }
         try {
             microphone.startRecording()
-            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException(BUSY)
+            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException(getApplication<Application>().getString(R.string.microphone_busy))
             begin()
             val samples = ShortArray(10 * RATE)
             do {
@@ -187,7 +232,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                     val n = microphone.read(samples, 0, RATE / 10) // waits for 100 ms of sound...
                     if (n <= 0) n else n + maxOf(0, microphone.read(samples, n, samples.size - n, AudioRecord.READ_NON_BLOCKING)) // ...then takes all there is
                 }
-                if (count <= 0) throw IOException(BUSY)
+                if (count <= 0) throw IOException(getApplication<Application>().getString(R.string.microphone_busy))
                 hear(session, sound, samples.copyOf(count))
             } while (!last)
         } finally {
@@ -239,6 +284,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        listen.stop()
         // viewModelScope is cancelled by now
         tilawa?.let { CoroutineScope(Dispatchers.Default).launch { it.dispose() } }
     }
@@ -246,7 +292,6 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val RATE = 16_000
         const val HEADER = 44
-        const val BUSY = "The microphone is not available. Another app may be using it."
     }
 }
 

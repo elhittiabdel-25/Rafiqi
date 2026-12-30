@@ -28,11 +28,11 @@ class TakeTest {
         for (number in listOf(1, 2, 9, 93, 114)) {
             val surah = surah(number)
             assertEquals(ayahs.getValue(number).map { a -> a.getJSONArray("w").let { w -> List(w.length()) { w.getString(it) } } }, surah.ayahs)
-            assertEquals((1..surah.ayahs.size).toList(), surah.passages.flatten())
+            assertEquals((1..surah.ayahs.size).toList(), surah.passages(1..surah.ayahs.size).flatten())
             for (at in 0 until surah.size) assertEquals(at, surah.ayahOf(at).let { ayah -> surah.at(ayah, at - surah.first(ayah) + 1) })
         }
         assertEquals(surah(1).ayahs.first().joinToString(" "), BASMALA)
-        assertEquals("Ad-Duha is one passage, as it always was", listOf(1..11), duha.passages)
+        assertEquals("Ad-Duha is one passage, as it always was", listOf(1..11), duha.passages(1..11))
     }
 
     @Test fun `a good recitation lights every word and raises nothing`() {
@@ -82,6 +82,34 @@ class TakeTest {
     @Test fun `what was recited of a long surah`() {
         assertEquals(null, Take(surah(2)).span)
         assertEquals(3..20, (Take(surah(2)) + check("[[3,9],[12,20]]")).span)
+    }
+
+    @Test fun `some ayahs of a surah - the check counts from the first of them`() {
+        val take = Take(duha, 6..8) + check("[[0,8]]", leftOut(3), leftOut(4), leftOut(5))
+        assertEquals(listOf(duha.first(6)..duha.first(9) - 1), take.judged)
+        assertEquals(listOf(duha.first(7)..duha.first(8) - 1), take.toCheck.map { it.words })
+        val long = surah(2)
+        assertEquals((142..150).toList(), long.passages(142..150).flatten())
+    }
+
+    @Test fun `the history comes back as it was written, with the corrections`() {
+        val take = Take(duha) + check("[[0,12]]", leftOut(5), leftOut(6), """{"at":9,"kind":"vowel","heard":""}""")
+        val past = listOf(take.correct(5).past(2000)!!, take.past(1000)!!)
+        assertEquals(past, readHistory(past.joinToString("\n") { it.json() }))
+        assertEquals(listOf(Missed(9, 4, duha[9])), past[0].missed)
+        assertEquals(1..4, past[1].ayahs)
+        assertEquals(null, Take(duha).past(1))
+        assertEquals(emptyList<Past>(), readHistory(""))
+    }
+
+    @Test fun `a word to practise was missed in 2 of its last 5 recitations`() {
+        fun past(vararg missed: Int, to: Int = 39, surah: Int = 93) = Past(0, surah, 1..11, 0, to, 1, missed.map { Missed(it, duha.ayahOf(it), duha[it]) })
+        fun List<Past>.names() = weakest().map { w -> Triple(w.words.map { it.at }, w.times, w.of) }
+        assertEquals("once is not enough", emptyList<Weak>(), listOf(past(3), past()).weakest())
+        assertEquals("neighbours in one ayah are one entry", listOf(Triple(listOf(5, 6), 2, 2)), listOf(past(5, 6), past(5, 6)).names())
+        assertEquals("a recitation that stopped before it doesn't count", listOf(Triple(listOf(30), 2, 2)), listOf(past(30), past(to = 12), past(30)).names())
+        assertEquals("said right often enough, it is gone", emptyList<Weak>(), listOf(past(), past(), past(), past(), past(3), past(3)).weakest())
+        assertEquals("another surah is another word", emptyList<Weak>(), listOf(past(3), past(3, surah = 92)).weakest())
     }
 
     @Test fun `sounds are written the Arabic way`() {

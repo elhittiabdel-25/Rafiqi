@@ -9,10 +9,10 @@ data class Alert(val kind: String, val words: IntRange, val heard: String = "")
 
 /**
  * What the screen shows of one recitation, built from the engine's events one at a time. Words are counted from 0 through [surah].
- * [saidRight]: the alerts the reader took back.
+ * [ayahs]: those the reader chose to recite. [saidRight]: the alerts the reader took back.
  */
 data class Take(
-    val surah: Surah, val at: Int? = null, val judged: List<IntRange> = emptyList(), val toCheck: List<Alert> = emptyList(), val saidRight: List<Alert> = emptyList(),
+    val surah: Surah, val ayahs: IntRange = 1..surah.ayahs.size, val at: Int? = null, val judged: List<IntRange> = emptyList(), val toCheck: List<Alert> = emptyList(), val saidRight: List<Alert> = emptyList(),
 ) {
     /** From the first word recited to the last. */
     val span = if (judged.isEmpty()) null else judged.first().first..judged.last().last
@@ -47,14 +47,17 @@ data class Take(
             listOf(part("Marked by Rafiqi:", red), part("Marked by Rafiqi, but said right:", saidRight), part("Mistakes Rafiqi missed:", mine)).joinToString("\n")
     }
 
+    private val start get() = surah.first(ayahs.first)
+
     operator fun plus(e: TilawaEvent): Take = when {
         e is TilawaEvent.Position -> {
             val word = e.observed.firstOrNull()?.word
             if (e.state != "locked" || word == null || word.surah != surah.title.number) this else copy(at = surah.at(word.ayah, word.word))
         }
-        // From Rafiqi's own check, at the end of assets/tilawa/tilawa-embedded.js: everything it has judged so far.
+        // From Rafiqi's own check, at the end of assets/tilawa/tilawa-embedded.js: everything it has judged so far. It counts
+        // words from the first one of the chosen ayahs.
         e is TilawaEvent.Other && e.type == "check" -> JSONObject(e.json).let { check ->
-            copy(judged = check.getJSONArray("judged").map { getJSONArray(it).let { run -> run.getInt(0)..run.getInt(1) } }, toCheck = alerts(check.getJSONArray("words")))
+            copy(judged = check.getJSONArray("judged").map { getJSONArray(it).let { run -> start + run.getInt(0)..start + run.getInt(1) } }, toCheck = alerts(check.getJSONArray("words"), start))
         }
         else -> this
     }
@@ -67,9 +70,9 @@ private fun IntRange.and(other: IntRange) = (maxOf(first, other.first)..minOf(la
 private fun <T> JSONArray.map(read: JSONArray.(Int) -> T) = List(length()) { read(it) }
 
 /** One alert for each word, or for each passage when neighbouring words were left out. */
-private fun alerts(words: JSONArray): List<Alert> = words.map { getJSONObject(it) }.fold(emptyList()) { all, w ->
+private fun alerts(words: JSONArray, start: Int): List<Alert> = words.map { getJSONObject(it) }.fold(emptyList()) { all, w ->
     val kind = w.getString("kind")
-    val at = w.getInt("at")
+    val at = start + w.getInt("at")
     val last = all.lastOrNull()
     if (kind == "left_out" && last?.kind == kind && last.words.last == at - 1) all.dropLast(1) + last.copy(words = last.words.first..at)
     else all + Alert(kind, at..at, if (kind == "word") arabic(w.getString("heard")) else "")

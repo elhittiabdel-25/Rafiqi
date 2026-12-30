@@ -21,10 +21,10 @@ class Surah(val title: Title, val ayahs: List<List<String>>) {
     fun ayahOf(at: Int) = starts.indexOfLast { it <= at } + 1
     operator fun get(at: Int) = ayahOf(at).let { ayahs[it - 1][at - first(it)] }
 
-    /** Runs of ayahs of 40 words or more: the screen shows a long surah in such passages, so it only draws those in view. */
-    val passages: List<IntRange> = buildList {
-        var from = 1
-        for (ayah in 1..ayahs.size) if (starts[ayah] - first(from) >= 40 || ayah == ayahs.size) { add(from..ayah); from = ayah + 1 }
+    /** Runs of [ayahs] of 40 words or more: the screen shows a long surah in such passages, so it only draws those in view. */
+    fun passages(ayahs: IntRange): List<IntRange> = buildList {
+        var from = ayahs.first
+        for (ayah in ayahs) if (starts[ayah] - first(from) >= 40 || ayah == ayahs.last) { add(from..ayah); from = ayah + 1 }
     }
 }
 

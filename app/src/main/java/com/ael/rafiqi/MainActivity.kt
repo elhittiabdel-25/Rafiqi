@@ -36,6 +36,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,7 +71,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,12 +91,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -124,7 +130,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) reciter.stop() // Android silences the microphone of an app in the background
+        if (isChangingConfigurations) return
+        reciter.stop() // Android silences the microphone of an app in the background
+        reciter.listen.stop()
     }
 }
 
@@ -142,20 +150,29 @@ private val Night = darkColorScheme(
 
 private val Quran = FontFamily(Font(R.font.amiri_quran))
 
+private enum class Page { Recitation, Titles, History }
+
 @Composable
 private fun Screen(reciter: Reciter) {
-    var choosing by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.Recitation) }
     val take = reciter.take
-    if (choosing && take != null) {
-        BackHandler { choosing = false }
-        Titles(reciter.titles, take.surah.title) {
+    if (page != Page.Recitation) BackHandler { page = Page.Recitation }
+    when {
+        page == Page.Titles && take != null -> Titles(reciter.titles, take.surah.title) {
             reciter.open(it)
-            choosing = false
+            page = Page.Recitation
         }
-    } else {
-        Recitation(reciter, take) { choosing = true }
+        page == Page.History -> History(reciter) { title, ayahs ->
+            reciter.open(title, ayahs)
+            page = Page.Recitation
+        }
+        else -> Recitation(reciter, take, { page = Page.Titles }) { page = Page.History }
     }
 }
+
+/** Its name in the language of the phone. */
+@Composable
+internal fun Title.shown() = stringResource(R.string.surah_name, name, arabic)
 
 /** The list of surahs. */
 @Composable
@@ -173,17 +190,17 @@ private fun Titles(titles: List<Title>, current: Title, choose: (Title) -> Unit)
             ) {
                 Text("${title.number}", Modifier.widthIn(min = 28.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                 Column(Modifier.weight(1f)) {
-                    Text(title.name, color = if (title == current) colors.primary else colors.onBackground, style = MaterialTheme.typography.titleMedium)
-                    Text("${title.ayahs} ayahs", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text(title.shown(), color = if (title == current) colors.primary else colors.onBackground, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ayah_count, title.ayahs), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
-                Arabic(title.arabic, 22, colors.onBackground, Modifier)
+                if (title.shown() != title.arabic) Arabic(title.arabic, 22, colors.onBackground, Modifier)
             }
         }
     }
 }
 
 @Composable
-private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
+private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, history: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val listening = reciter.state == State.Listening
     val hidden = reciter.hide && !reciter.done
@@ -201,14 +218,15 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
     val surah = take?.surah
     val span = take?.span?.takeIf { reciter.done }
     // The result comes first, then only the part of the surah that was recited: nobody has to scroll through Al-Baqarah to find it.
-    val passages = surah?.passages.orEmpty().filter { span == null || surah!!.ayahOf(span.first) <= it.last && it.first <= surah.ayahOf(span.last) }
+    val all = remember(surah, take?.ayahs) { take?.run { surah.passages(ayahs) }.orEmpty() }
+    val passages = all.filter { span == null || surah!!.ayahOf(span.first) <= it.last && it.first <= surah.ayahOf(span.last) }
     val basmala = if (surah == null || surah.title.number == 1 || surah.title.number == 9 || passages.first().first != 1) 0 else 1 // the first ayah of Al-Fatihah, not in At-Tawbah
     val report = if (take != null && reciter.done) take.toCheck.size + 2 else 0 // items above the text
     var chosen by remember(surah, reciter.done) { mutableStateOf<Int?>(null) } // the word of an alert that was tapped
     var asked by remember(surah, reciter.done) { mutableStateOf<Int?>(null) } // the word of the text that was tapped
     val scope = rememberCoroutineScope()
     val shown = if (listening) take?.at else chosen // the word to keep on the screen
-    LaunchedEffect(surah, reciter.done) { list.scrollToItem(0) }
+    LaunchedEffect(surah, take?.ayahs, reciter.done) { list.scrollToItem(0) }
     LaunchedEffect(shown) {
         val item = shown?.let { report + basmala + passages.indexOfFirst { p -> surah!!.ayahOf(it) in p } }
         if (item != null && list.layoutInfo.visibleItemsInfo.none { it.index == item }) list.scrollToItem(item)
@@ -220,7 +238,7 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton(choose, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
                 Text(
-                    surah?.let { "${it.title.number}. ${it.title.name}" }.orEmpty(), Modifier.weight(1f, fill = false),
+                    surah?.let { "${it.title.number}. ${it.title.shown()}" }.orEmpty(), Modifier.weight(1f, fill = false),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
                 )
                 Text(" ▾", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
@@ -229,15 +247,24 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
                 Modifier.toggleable(reciter.hide, role = Role.Switch) { reciter.hide = it }.heightIn(min = 48.dp).padding(start = 12.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
-                Text("Hide words", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.hide_words), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Switch(reciter.hide, null)
             }
         }
+        var choosing by remember { mutableStateOf(false) }
+        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TextButton({ choosing = true }, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
+                if (take != null) Text(ayahs(take.ayahs))
+                Text(" ▾", Modifier.clearAndSetSemantics {})
+            }
+            TextButton(history, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.history)) }
+        }
+        if (choosing && take != null) Range(take, { choosing = false }) { reciter.open(take.surah.title, it); choosing = false }
         LazyColumn(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth(), list, PaddingValues(vertical = 12.dp)) {
             if (take != null) {
                 if (reciter.done) {
                     item("result") { Result(take) }
-                    items(take.toCheck, { it.words.first }) { alert -> Check(alert, take.surah, { reciter.correct(alert.words.first) }) { chosen = alert.words.first } }
+                    items(take.toCheck, { it.words.first }) { alert -> Check(alert, reciter, take.surah, { reciter.correct(alert.words.first) }) { chosen = alert.words.first } }
                     item("share") { Share(reciter, take) }
                 }
                 if (basmala == 1) item("basmala") { Arabic(BASMALA, 24, colors.onBackground, Modifier.fillMaxWidth().padding(bottom = 16.dp)) }
@@ -245,19 +272,19 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
             }
             item { Credits() }
         }
-        val problem = if (denied) "Rafiqi needs the microphone to hear you. You can allow it in the phone's settings for Rafiqi." else reciter.problem
-        val name = surah?.title?.name
+        val problem = if (denied) stringResource(R.string.need_microphone) else reciter.problem
+        val name = surah?.title?.shown().orEmpty()
         val below by remember(report) { derivedStateOf { report > 0 && list.firstVisibleItemIndex >= report } }
         if (below && problem == null) TextButton({ chosen = null; scope.launch { list.scrollToItem(0) } }, Modifier.padding(vertical = 4.dp).heightIn(min = 48.dp)) {
-            Text("Back to the result", style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.back_to_result), style = MaterialTheme.typography.bodyLarge)
         } else Text(
             problem ?: when {
-                reciter.state == State.Loading || surah == null -> "Getting ready to listen…"
-                reciter.state == State.Opening -> "Opening the microphone…"
-                listening -> take?.at?.let { "Listening: ayah ${surah.ayahOf(it)} of ${surah.ayahs.size}" } ?: "Listening. Start reciting $name."
-                reciter.state == State.Finishing -> "Checking the last words…"
-                hidden -> "Tap the button, then recite $name by heart. Each word shows once you have said it."
-                else -> "Tap the button, then recite $name."
+                reciter.state == State.Loading || surah == null -> stringResource(R.string.getting_ready)
+                reciter.state == State.Opening -> stringResource(R.string.opening_microphone)
+                listening -> take?.at?.let { stringResource(R.string.listening_at, surah.ayahOf(it), surah.ayahs.size) } ?: stringResource(R.string.listening, name)
+                reciter.state == State.Finishing -> stringResource(R.string.checking)
+                hidden -> stringResource(R.string.tap_by_heart, name)
+                else -> stringResource(R.string.tap, name)
             },
             Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (problem == null) colors.onSurfaceVariant else colors.error,
@@ -278,42 +305,99 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit) {
             colors = if (listening) ButtonDefaults.buttonColors(colors.onBackground, colors.background) else ButtonDefaults.buttonColors(),
         ) {
             Text(
-                when {
-                    listening -> "Stop"
-                    reciter.state == State.Failed -> "Try again"
-                    reciter.done -> "Recite again"
-                    else -> "Start"
-                },
+                stringResource(
+                    when {
+                        listening -> R.string.stop
+                        reciter.state == State.Failed -> R.string.try_again
+                        reciter.done -> R.string.recite_again
+                        else -> R.string.start
+                    },
+                ),
                 style = MaterialTheme.typography.titleLarge,
             )
         }
     }
-    asked?.let { at -> Correct(take ?: return@let, at, { asked = null }) { reciter.correct(at); asked = null } }
+    asked?.let { at -> Correct(reciter, take ?: return@let, at, { asked = null }) { reciter.correct(at); asked = null } }
 }
 
 /** Asks about a word that was tapped in the text: the reader knows better than Rafiqi. */
 @Composable
-private fun Correct(take: Take, at: Int, close: () -> Unit, correct: () -> Unit) {
+private fun Correct(reciter: Reciter, take: Take, at: Int, close: () -> Unit, correct: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val red = take.toCheck.find { at in it.words }
     val right = take.saidRight.find { at in it.words }
     AlertDialog(
         close,
         confirmButton = {
-            TextButton(correct) { Text(when { red?.kind == "mine" -> "Remove my mark"; red != null -> SAID_RIGHT; right != null -> "Mark it again"; else -> "I made a mistake here" }) }
+            TextButton(correct) { Text(stringResource(when { red?.kind == "mine" -> R.string.remove_mark; red != null -> R.string.said_right; right != null -> R.string.mark_again; else -> R.string.my_mistake })) }
         },
-        dismissButton = { TextButton(close) { Text("Close") } },
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.close)) } },
         title = { Arabic(((red ?: right)?.words ?: at..at).joinToString(" ") { take.surah[it] }, 28, if (red == null) colors.primary else colors.error, Modifier.fillMaxWidth()) },
         text = {
-            Text(
-                "Ayah ${take.surah.ayahOf(at)}. " + when { red?.kind == "mine" -> "You marked it as a mistake."; red != null -> "Rafiqi marked it."; right != null -> "Rafiqi marked it, and you said it was right."; else -> "Rafiqi heard no mistake." },
-                Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-            )
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val said = when { red?.kind == "mine" -> R.string.you_marked; red != null -> R.string.rafiqi_marked; right != null -> R.string.you_said_right; else -> R.string.no_mistake_heard }
+                Text(stringResource(R.string.ayah, take.surah.ayahOf(at)) + ". " + stringResource(said), textAlign = TextAlign.Center)
+                Hear(reciter, take.surah.ayahOf(at))
+            }
         },
     )
 }
 
-private const val SAID_RIGHT = "I said it right"
+/** Plays an ayah as a reciter reads it. It is the one thing here that needs the internet, so the user is told and asked first. */
+@Composable
+private fun Hear(reciter: Reciter, ayah: Int) {
+    val listen = reciter.listen
+    val number = reciter.number(ayah)
+    val now = listen.state.takeIf { listen.ayah == number }
+    var asking by remember { mutableStateOf(false) }
+    TextButton(
+        { if (now == Listen.State.Loading || now == Listen.State.Playing) listen.stop() else if (reciter.internet) listen.play(number) else asking = true },
+        Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp),
+    ) { Text(stringResource(when (now) { Listen.State.Loading -> R.string.hear_loading; Listen.State.Playing -> R.string.hear_stop; else -> R.string.hear }, ayah)) }
+    if (now == Listen.State.Failed) Text(stringResource(R.string.hear_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    if (asking) AlertDialog(
+        { asking = false },
+        confirmButton = { TextButton({ asking = false; reciter.internet = true; listen.play(number) }) { Text(stringResource(R.string.play)) } },
+        dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.not_now)) } },
+        title = { Text(stringResource(R.string.internet_title)) },
+        text = { Text(stringResource(R.string.internet_text)) },
+    )
+}
+
+/** Asks for the first and the last ayah to recite. */
+@Composable
+private fun Range(take: Take, close: () -> Unit, choose: (IntRange) -> Unit) {
+    val count = take.surah.ayahs.size
+    var from by rememberSaveable { mutableStateOf("${take.ayahs.first}") }
+    var to by rememberSaveable { mutableStateOf("${take.ayahs.last}") }
+    val first = from.toIntOrNull() ?: 0
+    val last = to.toIntOrNull() ?: 0
+    AlertDialog(
+        close,
+        confirmButton = { TextButton({ choose(first..last) }, enabled = first in 1..last && last <= count) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton({ choose(1..count) }) { Text(stringResource(R.string.whole_surah)) } },
+        title = { Text(stringResource(R.string.choose_ayahs)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Number(from, R.string.from_ayah, first !in 1..count, Modifier.weight(1f)) { from = it }
+                    Number(to, R.string.to_ayah, last !in maxOf(1, first)..count, Modifier.weight(1f)) { to = it }
+                }
+                Text(stringResource(R.string.range_hint, count))
+            }
+        },
+    )
+}
+
+@Composable
+private fun Number(value: String, label: Int, wrong: Boolean, modifier: Modifier, change: (String) -> Unit) = OutlinedTextField(
+    value, { typed -> change(typed.mapNotNull { it.digitToIntOrNull() }.joinToString("").take(3)) }, // Arabic keyboards may type other digits
+    modifier, label = { Text(stringResource(label)) }, isError = wrong, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+)
+
+/** "Ayahs 3 to 7", or "Ayah 3". */
+@Composable
+internal fun ayahs(run: IntRange) = if (run.first == run.last) stringResource(R.string.ayah, run.first) else stringResource(R.string.ayahs, run.first, run.last)
 
 /**
  * Some ayahs of the surah: words not recited yet are grey, or not there at all when they are [hidden], recited ones are
@@ -388,37 +472,36 @@ private fun Result(take: Take) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(color = colors.outlineVariant)
         val span = take.span
-        Text(if (span == null) "No words heard" else "${take.heard} of ${span.count()} words heard", color = colors.onBackground, style = MaterialTheme.typography.titleLarge)
-        if (span != null) {
-            val from = take.surah.ayahOf(span.first)
-            val to = take.surah.ayahOf(span.last)
-            Text((if (from == to) "Ayah $from" else "Ayahs $from to $to") + " of ${take.surah.ayahs.size}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
         Text(
-            when {
-                span == null -> "Try closer to the phone, or a little louder."
-                take.toCheck.isEmpty() -> "Nothing to check. If Rafiqi missed a mistake, tap the word in the text."
-                else -> "Rafiqi can be wrong. Say so here if a word was right, or tap a word in the text if a mistake was missed."
-            },
+            if (span == null) stringResource(R.string.no_words_heard) else stringResource(R.string.words_heard, take.heard, span.count()),
+            color = colors.onBackground, style = MaterialTheme.typography.titleLarge,
+        )
+        if (span != null) Text(
+            stringResource(R.string.of_ayahs, ayahs(take.surah.ayahOf(span.first)..take.surah.ayahOf(span.last)), take.surah.ayahs.size),
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(if (span == null) R.string.try_closer else if (take.toCheck.isEmpty()) R.string.nothing_to_check else R.string.can_be_wrong),
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
 
 @Composable
-private fun Check(alert: Alert, surah: Surah, correct: () -> Unit, show: () -> Unit) {
+private fun Check(alert: Alert, reciter: Reciter, surah: Surah, correct: () -> Unit, show: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(onClick = show).padding(vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Column {
-            Text(alert.label, color = colors.error, style = MaterialTheme.typography.titleMedium)
-            Text("Ayah ${surah.ayahOf(alert.words.first)}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(alert.label), color = colors.error, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ayah, surah.ayahOf(alert.words.first)), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             if (alert.heard.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Sounded like ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.sounded_like) + " ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Arabic(alert.heard, 18, colors.onSurfaceVariant, Modifier)
             }
-            TextButton(correct, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(if (alert.kind == "mine") "Remove my mark" else SAID_RIGHT) }
+            TextButton(correct, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(stringResource(if (alert.kind == "mine") R.string.remove_mark else R.string.said_right)) }
+            Hear(reciter, surah.ayahOf(alert.words.first))
         }
-        Arabic(alert.words.joinToString(" ") { surah[it] }, 24, colors.error, Modifier.weight(1f).padding(start = 16.dp), TextAlign.Right)
+        Arabic(alert.words.joinToString(" ") { surah[it] }, 24, colors.error, Modifier.weight(1f).padding(start = 16.dp), farSide())
     }
 }
 
@@ -427,14 +510,14 @@ private fun Share(reciter: Reciter, take: Take) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (take.at != null) Text(
-            "Slowest reaction on this phone: ${String.format(Locale.ROOT, "%.1f", reciter.slowestMs / 1000f)} s",
+            stringResource(R.string.slowest, String.format(Locale.ROOT, "%.1f", reciter.slowestMs / 1000f)),
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
         val context = LocalContext.current
         OutlinedButton({ context.share(reciter.recording, take) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
-            Text("Share this recitation", color = colors.onBackground)
+            Text(stringResource(R.string.share), color = colors.onBackground)
         }
-        Text("Your recording, with a note of what Rafiqi marked and what you corrected.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.share_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -450,8 +533,12 @@ private fun Context.share(recording: File, take: Take) {
     )
 }
 
+/** Where a row ends, on the left when the phone is in Arabic. */
 @Composable
-private fun Arabic(text: String, size: Int, color: Color, modifier: Modifier, align: TextAlign = TextAlign.Center) = Text(
+internal fun farSide() = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right
+
+@Composable
+internal fun Arabic(text: String, size: Int, color: Color, modifier: Modifier, align: TextAlign = TextAlign.Center) = Text(
     text, modifier, color = color,
     style = TextStyle(fontFamily = Quran, fontSize = size.sp, lineHeight = (size * 2).sp, textAlign = align, textDirection = TextDirection.Rtl),
 )
@@ -459,15 +546,23 @@ private fun Arabic(text: String, size: Int, color: Color, modifier: Modifier, al
 @Composable
 private fun Credits() {
     val link = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+    val privacy = stringResource(R.string.privacy)
+    val sources = listOf(
+        Triple(stringResource(R.string.quran_text), "Tanzil Project", "https://tanzil.net"),
+        Triple(stringResource(R.string.engine), "Tilawa", "https://tilawa.dev"),
+        Triple(stringResource(R.string.audio), "Islamic Network", "https://alquran.cloud"),
+    )
     Text(
-        buildAnnotatedString {
-            append("Rafiqi checks the reading of Hafs from Asim. In another reading, such as Warsh, right words can turn red. Your voice stays on this phone unless you share it. ")
-            withLink(LinkAnnotation.Url("https://github.com/elhittiabdel-25/Rafiqi/blob/main/PRIVACY.md", link)) { append("Privacy policy") }
-            append(". Quran text: ")
-            withLink(LinkAnnotation.Url("https://tanzil.net", link)) { append("Tanzil Project") }
-            append(". Listening: ")
-            withLink(LinkAnnotation.Url("https://tilawa.dev", link)) { append("Tilawa") }
-            append(".")
+        stringResource(R.string.credits_reading).let { reading ->
+            buildAnnotatedString {
+                append("$reading ")
+                withLink(LinkAnnotation.Url("https://github.com/elhittiabdel-25/Rafiqi/blob/main/PRIVACY.md", link)) { append(privacy) }
+                for ((what, name, page) in sources) {
+                    append(". $what: ")
+                    withLink(LinkAnnotation.Url(page, link)) { append(name) }
+                }
+                append(".")
+            }
         },
         Modifier.fillMaxWidth().padding(top = 8.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -476,8 +571,8 @@ private fun Credits() {
 
 private val Alert.label
     get() = when (kind) {
-        "left_out" -> if (words.first == words.last) "Left out?" else "Skipped?"
-        "word" -> "Different word?"
-        "mine" -> "Marked by you"
-        else -> "Vowel?"
+        "left_out" -> if (words.first == words.last) R.string.left_out else R.string.skipped
+        "word" -> R.string.different_word
+        "mine" -> R.string.marked_by_you
+        else -> R.string.vowel
     }

@@ -136,6 +136,39 @@ check("stopped after ayah 4: the result is on the screen, about these ayahs", f"
 for _ in range(3): adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
 time.sleep(1); shot("early_text"); check("the rest of the surah is not in the way", WORDS[20][0] not in screen())
 
+# some ayahs only: 6 to 8 of Ad-Duha, typed in; the recording begins there
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
+tap("History"); check("the history has the recitations", bool(wait_for("92. Al-Layl · Ayahs 1 to 4", 10)) and "93. Ad-Duha" in screen()); shot("history"); adb("shell", "input", "keyevent", "BACK"); time.sleep(1)
+tap("92. Al-Layl"); wait_for("Ad-Duha", 20); tap("Ad-Duha"); wait_for("Start", 20)
+tap("Ayahs 1 to 11"); wait_for("Which ayahs", 10)
+for field, value in (("1", "6"), ("11", "8")):
+    m = re.search(rf'text="{field}"[^>]*?class="android.widget.EditText"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if m: adb("shell", "input", "tap", str(int(m[3]) - 20), str((int(m[2]) + int(m[4])) // 2)); time.sleep(1); adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); adb("shell", "input", "keyevent", "DEL", "DEL"); adb("shell", "input", "text", value); time.sleep(1)
+shot("range"); tap("OK"); check("some ayahs can be chosen", bool(wait_for("Ayahs 6 to 8", 10))); shot("range_open")
+text = recite("part", AYAHS[5:8]); said = sum(len(a["w"]) for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 93 and 6 <= a["a"] <= 8)
+check("ayahs 6 to 8: every word heard, nothing to check", f"{said} of {said} words heard" in text and "Ayahs 6 to 8 of 11" in text and "Nothing to check" in text)
+
+# hearing an ayah: the user is told about the internet first
+first = next(a["w"][0] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 93 and a["a"] == 6)
+text = re.search(rf'text="{first}[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+if text: adb("shell", "input", "tap", str((int(text[1]) + int(text[3])) // 2 + 20), str(int(text[2]) + 90))
+hear = wait_for(r'text="(Hear ayah \d+ .internet.)"', 10)
+if hear: tap(re.escape(hear[1]))
+check("it says that this uses the internet", bool(wait_for("This uses the internet", 10))); shot("internet"); tap("Play")
+check("the ayah plays", bool(wait_for(r"Stop ayah \d", 20)) or b"state:started" in adb("shell", "dumpsys", "audio")); shot("hear")
+tap("Close")
+
+# the other languages
+for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلمات")):
+    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", language)
+    adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "part.wav")
+    check(f"the app speaks {language}", bool(wait_for(word, 60))); time.sleep(20); shot(f"{language}_result")
+    now = screen(); check(f"only 0-9 in {language}", not re.search("[٠-٩۰-۹]", " ".join(re.findall(r'text="([^"]*)"', now))))
+    adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); time.sleep(12)
+    tap({"fr": "Historique", "ar": "السجل"}[language]); time.sleep(3); shot(f"{language}_history")
+adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en")
+adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60); tap("Ayahs 6 to 8"); tap("Whole surah")
+
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
     return b"running" in adb("shell", "cmd", "appops", "get", APP, "RECORD_AUDIO")
