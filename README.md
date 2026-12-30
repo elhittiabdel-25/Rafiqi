@@ -2,12 +2,16 @@
 
 Listens to you recite the Quran and marks the words to check again. All 114 surahs, Hafs. This is a test version: it can miss mistakes and raise false alarms, and it does not replace a teacher.
 
-Everything runs on the phone. The app has no internet permission, so a recitation leaves the phone only when you share it.
+Listening runs on the phone, without internet, and a recitation leaves the phone only when you share it. The internet is used for one thing: to play a reciter's ayah when you ask to hear one. The app says so before the first time.
 
 ## What it does
 
 - It follows you through the surah you chose. Words you recited turn green, and the ones to check turn red.
 - **Hide words** leaves the page blank. Each word shows about a second after you say it: green if it was right, red if it was wrong or left out. The whole text comes back when you stop.
+- You can recite a whole surah or some ayahs of it, such as 142 to 150 of Al-Baqarah.
+- **History** lists your recitations, and the words that were marked in at least 2 of the last 5 times you recited them.
+- **Hear ayah** plays it as Mahmoud Khalil Al-Husary reads it, from the [Islamic Network](https://alquran.cloud) (free for personal and educational use; the recitations belong to their reciters).
+- The app is in English, French and Arabic, following the phone.
 - It checks for words left out, skipped ayahs, and words said differently, even by one letter or one short vowel.
 - A mistake you go back and put right disappears.
 - After a recitation the result comes first, then the ayahs you recited. You can say that a red word was right, or tap a word that should have been red. Corrections go into a note beside the recording when you share it. They do not change how the app hears.
@@ -57,7 +61,9 @@ The screen follows about half a second behind the voice; the model needs to hear
 | `Quran.kt`, `assets/surahs.tsv` | the text, word for word as the listening engine has it, and the list of surahs |
 | `Reciter.kt` | loads the engine, records the microphone, hands the sound over |
 | `Take.kt` | turns the engine's events into words heard and words to check |
-| `MainActivity.kt` | the screen |
+| `History.kt`, `HistoryPage.kt` | past recitations and the words to practise |
+| `Listen.kt` | fetches and plays a reciter's ayah, the only use of the internet |
+| `MainActivity.kt` | the screen; its texts are in `res/values`, `values-fr` and `values-ar` |
 | `assets/tilawa/tilawa-embedded.js` | the listening engine's script; Rafiqi's own check for mistakes is at the end |
 
 The listening engine is [Tilawa](https://github.com/yazinsai/tilawa) 2.5.1 (MIT) with its larger model. Tilawa turns the voice into sounds and follows the reader. The model has learned the whole Quran, so its last layer often hears the right word when another one was said, and Tilawa's own checks let it pass. Rafiqi also listens to an early layer of the same model, which is rougher and has no such habit, and compares both with the text. Before a word is judged, a second and smaller model of Rafiqi's own (`ear.onnx`, 20 million weights) listens to it again. It writes down the sounds it hears and was trained on ordinary readers, reciters whose words were cut up and mixed, and plain Arabic speech, so that it does not put mistakes right by itself. Tilawa 3.0.0 is newer but understood the reader above less well, and its authors no longer develop 2.x.

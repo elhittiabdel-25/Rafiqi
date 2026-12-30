@@ -2,7 +2,7 @@
 
 Effective 30 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 
-**Rafiqi collects no data.** It listens to your recitation on your phone, and it has no internet access to send it anywhere.
+**Rafiqi collects no data.** It listens to your recitation on your phone and never sends it anywhere. It uses the internet for one thing only: to play a reciter's ayah when you ask for it.
 
 ## Your voice
 
@@ -11,17 +11,28 @@ Effective 30 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 - Your last recitation is kept on your phone as a sound file, so that you can share it. The next recitation replaces it, together with any corrections you made. Clearing the app's storage or uninstalling the app deletes it.
 - It leaves your phone only if you tap "Share this recitation" and choose where to send it. A short text goes with it: the words Rafiqi marked, your own corrections, and the version of the app. From then on, the privacy policy of the app you chose applies.
 
+## Hearing an ayah
+
+- When you tap "Hear ayah", the app downloads that ayah's sound from the Islamic Network (`cdn.islamic.network`), a free service. It asks you before the first time.
+- Like any website, that service sees your internet address and which ayah was asked for. We do not see it. Your voice, your results and your history are not part of the request. [Their terms](https://alquran.cloud/terms-and-conditions) apply.
+- The sound is kept in the app's cache on your phone, so the same ayah is not downloaded again while it is there.
+- If you never tap it, the app never uses the internet.
+
 ## What else stays on your phone
 
-Two settings: the surah you opened last, and whether the words are hidden.
+- Your history: for each of the last 500 recitations, the date, the ayahs, how many words were heard and which ones were marked. "Clear the history" deletes it.
+- A few settings: the surah and ayahs you opened last, whether the words are hidden, and whether you agreed to use the internet for hearing an ayah.
+
+Uninstalling the app deletes all of it. It is not backed up to your Google account.
 
 ## What we collect
 
-Nothing. There is no account, no advertising, no analytics and no tracking. The app does not ask Android for internet access.
+Nothing. There is no account, no advertising, no analytics and no tracking.
 
-## Permission
+## Permissions
 
-Microphone, to hear your recitation. Without it the app can show the text, but it cannot listen.
+- Microphone, to hear your recitation. Without it the app can show the text, but it cannot listen.
+- Internet, only to play a reciter's ayah when you ask for it.
 
 ## Children
 
@@ -29,7 +40,7 @@ Rafiqi collects no data from anyone, whatever their age.
 
 ## Links
 
-The app links to this page, to tanzil.net and to tilawa.dev. They open in your browser, and those sites have their own privacy policies.
+The app links to this page, to tanzil.net, to tilawa.dev and to alquran.cloud. They open in your browser, and those sites have their own privacy policies.
 
 ## Changes
 

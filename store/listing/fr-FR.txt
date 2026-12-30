@@ -3,10 +3,13 @@ Récitez de mémoire. Rafiqi écoute et marque les mots à revoir.
 Rafiqi vous écoute réciter le Coran, vous suit mot à mot et marque les mots à revoir.
 
 COMMENT ÇA MARCHE
-Choisissez une sourate, touchez Start et récitez. Chaque mot récité passe au vert. Un mot prononcé autrement ou oublié passe au rouge. Quand vous arrêtez, vous voyez ce que Rafiqi a entendu. Touchez un mot pour le retrouver dans le texte.
+Choisissez une sourate, ou seulement quelques versets, touchez « Commencer » et récitez. Chaque mot récité passe au vert. Un mot prononcé autrement ou oublié passe au rouge. Quand vous arrêtez, vous voyez ce que Rafiqi a entendu. Touchez un mot pour le retrouver dans le texte. Si Rafiqi s'est trompé, vous pouvez le corriger.
 
 TESTEZ VOTRE MÉMOIRE
-Activez « Hide words » : la page reste blanche. Chaque mot apparaît environ une seconde après que vous l'avez dit, en vert s'il est juste, en rouge s'il est faux ou oublié.
+Activez « Cacher les mots » : la page reste blanche. Chaque mot apparaît environ une seconde après que vous l'avez dit, en vert s'il est juste, en rouge s'il est faux ou oublié.
+
+TRAVAILLEZ VOS POINTS FAIBLES
+L'historique garde vos récitations et montre les mots que vous manquez souvent. Touchez-en un pour réciter autour, ou écoutez le verset lu par Mahmoud Khalil Al-Husary.
 
 CE QU'IL VÉRIFIE
 • Les mots oubliés et les versets sautés
@@ -14,11 +17,12 @@ CE QU'IL VÉRIFIE
 • Les 114 sourates, selon la lecture de Hafs d'après Asim
 
 VOTRE VOIX RESTE CHEZ VOUS
-• Rafiqi fonctionne sans internet. C'est votre téléphone qui écoute, et votre voix n'est envoyée nulle part.
+• C'est votre téléphone qui écoute, sans internet, et votre voix n'est envoyée nulle part.
+• Internet ne sert qu'à écouter le verset d'un récitateur, quand vous le demandez.
 • Une récitation ne quitte votre téléphone que si vous la partagez vous-même.
 • Gratuit, sans publicité et sans compte.
 
 À SAVOIR
 Rafiqi est nouveau et peut se tromper. Il laisse passer des erreurs et marque parfois un mot bien récité. Il ne vérifie pas encore le tajwid : lettres doublées, voyelles longues écourtées, ghunna. Il aide à réviser. Il ne remplace pas un enseignant.
 
-L'application est en anglais. Le texte du Coran vient du projet Tanzil (tanzil.net). Le moteur d'écoute s'appuie sur Tilawa, un projet open source.
+L'application est en français, en arabe et en anglais. Le texte du Coran vient du projet Tanzil (tanzil.net). Le moteur d'écoute s'appuie sur Tilawa, un projet open source.
