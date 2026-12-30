@@ -74,4 +74,7 @@
     <string name="clear">امسح</string>
     <string name="not_ready">لم يتمكن رفيقي من الاستعداد للاستماع. (%1$s)</string>
     <string name="microphone_busy">الميكروفون غير متاح. ربما يستعمله تطبيق آخر.</string>
+    <string name="tap_to_correct">اضغط على كلمة لتصحيحها.</string>
+    <string name="now_mistake">%1$s: سُجّلت خطأً. اضغط عليها مرة أخرى للتراجع.</string>
+    <string name="now_right">%1$s: سُجّلت صحيحةً. اضغط عليها مرة أخرى للتراجع.</string>
 </resources>

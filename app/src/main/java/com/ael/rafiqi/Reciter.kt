@@ -83,8 +83,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
 
     /** See [Take.correct]. */
     fun correct(at: Int) {
-        if (!done) return
         take = take?.correct(at)
+        if (!done) return // the history gets it at the end
         history.firstOrNull()?.let { last -> take?.past(last.time)?.let { keepHistory(listOf(it) + history.drop(1)) } } // the latest one is this one
     }
 

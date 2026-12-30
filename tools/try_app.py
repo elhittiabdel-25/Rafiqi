@@ -129,6 +129,21 @@ check("another surah by heart: every word heard", "71 of 71 words heard" in text
 check("another surah by heart: the wrong word, and nothing else", text.count('?"') == 1 and "Different word?" in text and "Ayah 2" in text)
 tap("Different word\\?"); time.sleep(2); shot("by_heart_3_shown"); check("a tap on it shows it in the text", WORDS[1][2] in screen())
 
+# correcting while reciting: ayah 2 is left out, and its first word is tapped as soon as it is red; then a right word is tapped
+def live(name, ayahs):
+    join(ayahs, f"{name}.wav"); adb("push", f"{name}.wav", "/data/local/tmp/"); adb("shell", f"cat /data/local/tmp/{name}.wav | run-as {APP} sh -c 'cat > files/{name}.wav'")
+    adb("shell", "am", "force-stop", APP); calm(); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", f"{name}.wav"); time.sleep(22)
+    first = next(a["w"][0] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 93)
+    text = re.search(rf'text="{first}[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    shot(f"{name}_before")
+    if text: adb("shell", "input", "tap", str((int(text[1]) + int(text[3])) // 2 + 20), str(int(text[2]) + 90))
+    else: print("no text to tap")
+    time.sleep(1.5); shot(f"{name}_tapped"); now = screen(); wait_for("words heard", 120); time.sleep(1); shot(f"{name}_result"); return now, screen()
+now, text = live("live_right", AYAHS[:1] + AYAHS[2:8])
+check("while reciting, a red word is taken as right", "right, noted" in now); check("and it is still so at the end", "Nothing to check" in text)
+now, text = live("live_mistake", AYAHS[:8])
+check("while reciting, a missed mistake is marked", "a mistake, noted" in now); check("and it is in the result", text.count("Marked by you") == 1)
+
 # stopping early: the result comes up at once and speaks of what was recited, not of the whole surah
 text = recite("early", LAYL[:4])
 said = sum(len(w) for w in WORDS[:4])

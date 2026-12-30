@@ -9,11 +9,17 @@ data class Alert(val kind: String, val words: IntRange, val heard: String = "")
 
 /**
  * What the screen shows of one recitation, built from the engine's events one at a time. Words are counted from 0 through [surah].
- * [ayahs]: those the reader chose to recite. [saidRight]: the alerts the reader took back.
+ * [ayahs]: those the reader chose to recite. [red]: the engine's alerts, one for each word. [right] and [mine]: the reader's own
+ * verdicts, kept apart because the engine sends all of its own again and again: red words that were right, and words that were wrong.
  */
 data class Take(
-    val surah: Surah, val ayahs: IntRange = 1..surah.ayahs.size, val at: Int? = null, val judged: List<IntRange> = emptyList(), val toCheck: List<Alert> = emptyList(), val saidRight: List<Alert> = emptyList(),
+    val surah: Surah, val ayahs: IntRange = 1..surah.ayahs.size, val at: Int? = null, val judged: List<IntRange> = emptyList(), val red: List<Alert> = emptyList(),
+    val right: Set<Int> = emptySet(), val mine: Set<Int> = emptySet(),
 ) {
+    val toCheck = (passages(red.filter { it.words.first !in right }) + (mine - red.map { it.words.first }.toSet()).map { Alert("mine", it..it) }).sortedBy { it.words.first }
+    /** The alerts the reader took back. */
+    val saidRight = passages(red.filter { it.words.first in right })
+
     /** From the first word recited to the last. */
     val span = if (judged.isEmpty()) null else judged.first().first..judged.last().last
     val heard = judged.sumOf { it.count() } - toCheck.filter { it.kind == "left_out" }.sumOf { it.words.count() }
@@ -22,18 +28,20 @@ data class Take(
     fun within(words: IntRange) = copy(
         at = at?.takeIf { it in words },
         judged = judged.mapNotNull { it.and(words) },
-        toCheck = toCheck.mapNotNull { it.within(words) },
-        saidRight = saidRight.mapNotNull { it.within(words) },
+        red = red.filter { it.words.first in words },
+        right = right.filterTo(HashSet()) { it in words },
+        mine = mine.filterTo(HashSet()) { it in words },
     )
 
-    /** The reader's own word on word [at], once the recitation is over: a red word was right, another one was a mistake. Said again, it is taken back. */
+    /** The reader's own word on word [at]: a red word was right, another one was a mistake. Said again, it is taken back. */
     fun correct(at: Int): Take {
-        val red = toCheck.find { at in it.words }
-        val right = saidRight.find { at in it.words }
+        val alert = toCheck.find { at in it.words }
+        val back = saidRight.find { at in it.words }
         return when {
-            red?.kind == "mine" -> copy(toCheck = toCheck - red)
-            red != null -> copy(toCheck = toCheck - red, saidRight = saidRight + red)
-            else -> copy(toCheck = (toCheck + (right ?: Alert("mine", at..at))).sortedBy { it.words.first }, saidRight = saidRight - setOfNotNull(right))
+            alert?.kind == "mine" -> copy(mine = mine - at)
+            alert != null -> copy(right = right + alert.words, mine = mine - alert.words.toSet())
+            back != null -> copy(right = right - back.words.toSet())
+            else -> copy(mine = mine + at)
         }
     }
 
@@ -57,25 +65,25 @@ data class Take(
         // From Rafiqi's own check, at the end of assets/tilawa/tilawa-embedded.js: everything it has judged so far. It counts
         // words from the first one of the chosen ayahs.
         e is TilawaEvent.Other && e.type == "check" -> JSONObject(e.json).let { check ->
-            copy(judged = check.getJSONArray("judged").map { getJSONArray(it).let { run -> start + run.getInt(0)..start + run.getInt(1) } }, toCheck = alerts(check.getJSONArray("words"), start))
+            copy(judged = check.getJSONArray("judged").map { getJSONArray(it).let { run -> start + run.getInt(0)..start + run.getInt(1) } }, red = alerts(check.getJSONArray("words"), start))
         }
         else -> this
     }
 }
 
-private fun Alert.within(run: IntRange) = words.and(run)?.let { copy(words = it) }
-
 private fun IntRange.and(other: IntRange) = (maxOf(first, other.first)..minOf(last, other.last)).takeUnless { it.isEmpty() }
 
 private fun <T> JSONArray.map(read: JSONArray.(Int) -> T) = List(length()) { read(it) }
 
-/** One alert for each word, or for each passage when neighbouring words were left out. */
-private fun alerts(words: JSONArray, start: Int): List<Alert> = words.map { getJSONObject(it) }.fold(emptyList()) { all, w ->
+private fun alerts(words: JSONArray, start: Int): List<Alert> = words.map { getJSONObject(it) }.map { w ->
     val kind = w.getString("kind")
-    val at = start + w.getInt("at")
+    Alert(kind, start + w.getInt("at")..start + w.getInt("at"), if (kind == "word") arabic(w.getString("heard")) else "")
+}
+
+/** Neighbouring words that were left out become one alert. */
+private fun passages(alerts: List<Alert>): List<Alert> = alerts.fold(emptyList()) { all, a ->
     val last = all.lastOrNull()
-    if (kind == "left_out" && last?.kind == kind && last.words.last == at - 1) all.dropLast(1) + last.copy(words = last.words.first..at)
-    else all + Alert(kind, at..at, if (kind == "word") arabic(w.getString("heard")) else "")
+    if (a.kind == "left_out" && last?.kind == a.kind && last.words.last == a.words.first - 1) all.dropLast(1) + last.copy(words = last.words.first..a.words.last) else all + a
 }
 
 /** The engine's sounds in Arabic writing: يaزiدكa is يَزِدْكَ. It doesn't hear doubled letters, so there is no shadda. */

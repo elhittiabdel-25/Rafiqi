@@ -74,4 +74,7 @@
     <string name="clear">Effacer</string>
     <string name="not_ready">Rafiqi n\'a pas pu se préparer à écouter. (%1$s)</string>
     <string name="microphone_busy">Le micro n\'est pas disponible. Une autre application l\'utilise peut-être.</string>
+    <string name="tap_to_correct">Touchez un mot pour le corriger.</string>
+    <string name="now_mistake">%1$s : erreur, c\'est noté. Touchez-le encore pour annuler.</string>
+    <string name="now_right">%1$s : juste, c\'est noté. Touchez-le encore pour annuler.</string>
 </resources>

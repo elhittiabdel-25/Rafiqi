@@ -79,6 +79,14 @@ class TakeTest {
         assertTrue(report, "ayahs 1 to 4" in report && "but said right:\n93:3:2 ${duha[5]} ${duha[6]} (left_out)" in report && "missed:\n93:2:2 ${duha[2]} (mine)" in report)
     }
 
+    @Test fun `a correction made while reciting outlives what the engine says next`() {
+        val vowel = """{"at":4,"kind":"vowel","heard":""}"""
+        val take = (Take(duha) + check("[[0,6]]", vowel, leftOut(6))).correct(4).correct(6).correct(2) + check("[[0,12]]", vowel, leftOut(6), leftOut(7))
+        assertEquals(listOf(Alert("mine", 2..2), Alert("left_out", 7..7)), take.toCheck)
+        assertEquals(listOf(4..4, 6..6), take.saidRight.map { it.words })
+        assertEquals("when the engine marks it too, it is there once", listOf(2, 7), (take + check("[[0,12]]", """{"at":2,"kind":"vowel","heard":""}""", leftOut(7))).toCheck.map { it.words.first })
+    }
+
     @Test fun `what was recited of a long surah`() {
         assertEquals(null, Take(surah(2)).span)
         assertEquals(3..20, (Take(surah(2)) + check("[[3,9],[12,20]]")).span)

@@ -15,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -70,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -106,6 +109,7 @@ import androidx.core.content.FileProvider
 import com.ael.rafiqi.Reciter.State
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -224,6 +228,8 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
     val report = if (take != null && reciter.done) take.toCheck.size + 2 else 0 // items above the text
     var chosen by remember(surah, reciter.done) { mutableStateOf<Int?>(null) } // the word of an alert that was tapped
     var asked by remember(surah, reciter.done) { mutableStateOf<Int?>(null) } // the word of the text that was tapped
+    var corrected by remember(surah, listening) { mutableStateOf<Int?>(null) } // the word that was tapped just now, while reciting
+    LaunchedEffect(corrected) { if (corrected != null) { delay(5000); corrected = null } }
     val scope = rememberCoroutineScope()
     val shown = if (listening) take?.at else chosen // the word to keep on the screen
     LaunchedEffect(surah, take?.ayahs, reciter.done) { list.scrollToItem(0) }
@@ -268,7 +274,7 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
                     item("share") { Share(reciter, take) }
                 }
                 if (basmala == 1) item("basmala") { Arabic(BASMALA, 24, colors.onBackground, Modifier.fillMaxWidth().padding(bottom = 16.dp)) }
-                items(passages, { "${take.surah.title.number}:${it.first}" }) { ayahs -> Ayahs(ayahs, reciter, take.surah, hidden, shown, listening) { asked = it } }
+                items(passages, { "${take.surah.title.number}:${it.first}" }) { ayahs -> Ayahs(ayahs, reciter, take.surah, hidden, shown, listening) { if (reciter.done) asked = it else { reciter.correct(it); corrected = it } } }
             }
             item { Credits() }
         }
@@ -281,7 +287,8 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
             problem ?: when {
                 reciter.state == State.Loading || surah == null -> stringResource(R.string.getting_ready)
                 reciter.state == State.Opening -> stringResource(R.string.opening_microphone)
-                listening -> take?.at?.let { stringResource(R.string.listening_at, surah.ayahOf(it), surah.ayahs.size) } ?: stringResource(R.string.listening, name)
+                listening && corrected != null -> corrected!!.let { at -> stringResource(if (take!!.toCheck.any { at in it.words }) R.string.now_mistake else R.string.now_right, surah[at]) }
+                listening -> take?.at?.let { stringResource(R.string.listening_at, surah.ayahOf(it), surah.ayahs.size) + "\n" + stringResource(R.string.tap_to_correct) } ?: stringResource(R.string.listening, name)
                 reciter.state == State.Finishing -> stringResource(R.string.checking)
                 hidden -> stringResource(R.string.tap_by_heart, name)
                 else -> stringResource(R.string.tap, name)
@@ -401,7 +408,7 @@ internal fun ayahs(run: IntRange) = if (run.first == run.last) stringResource(R.
 
 /**
  * Some ayahs of the surah: words not recited yet are grey, or not there at all when they are [hidden], recited ones are
- * green, and the ones to check are red. [shown]: the word to keep on the screen. [ask]: a word was tapped after the recitation.
+ * green, and the ones to check are red. [shown]: the word to keep on the screen. [ask]: a recited word was tapped.
  */
 @Composable
 private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boolean, shown: Int?, listening: Boolean, ask: (Int) -> Unit) {
@@ -429,9 +436,17 @@ private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boole
             append(" ")
         }
     }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val tapped by rememberUpdatedState { at: Offset ->
+        val lines = layout
+        val line = lines?.getLineForVerticalPosition(at.y)
+        if (line != null && at.x in lines.getLineLeft(line)..lines.getLineRight(line)) {
+            val character = lines.getOffsetForPosition(at)
+            places.entries.find { character in it.value }?.key?.takeIf { word -> take.judged.any { word in it } }?.let(ask)
+        }
+    }
     val patches = listOfNotNull(take.at?.takeIf { listening }?.let { it..it to colors.primaryContainer }) +
         take.toCheck.map { it.words to colors.errorContainer } + take.saidRight.map { it.words to colors.primaryContainer }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(shown, layout != null) { // its line stays on the screen, with the next one under it
         val line = places[shown]?.let { layout?.getBoundingBox(it.first) }
@@ -440,6 +455,8 @@ private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boole
     Text(
         text,
         Modifier.fillMaxWidth().bringIntoViewRequester(view)
+            // While reciting, the text changes many times a second, so the words can't be links yet: a tap is looked up here.
+            .then(if (reciter.done) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { tapped(it) } })
             .drawBehind { layout?.let { for ((run, color) in patches) patch(it, run.map { w -> places.getValue(w) }, color) } }
             // a screen reader doesn't give the hidden words away either
             .then(if (hidden) Modifier.clearAndSetSemantics { this.text = AnnotatedString(words.filter { color(it) != Color.Transparent }.joinToString(" ") { surah[it] }) } else Modifier),

@@ -14,7 +14,7 @@ Listening runs on the phone, without internet, and a recitation leaves the phone
 - The app is in English, French and Arabic, following the phone.
 - It checks for words left out, skipped ayahs, and words said differently, even by one letter or one short vowel.
 - A mistake you go back and put right disappears.
-- After a recitation the result comes first, then the ayahs you recited. You can say that a red word was right, or tap a word that should have been red. Corrections go into a note beside the recording when you share it. They do not change how the app hears.
+- After a recitation the result comes first, then the ayahs you recited. You can say that a red word was right, or tap a word that should have been red. While you recite, one tap on a word does it at once, and another tap undoes it. Corrections go into a note beside the recording when you share it. They do not change how the app hears.
 
 Not checked yet: doubled letters (shadda), long vowels cut short, ghunna and the other tajweed rules.
 
