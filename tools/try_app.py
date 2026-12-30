@@ -92,8 +92,10 @@ tap("Share this recitation"); time.sleep(4); shot("share")
 check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
 adb("shell", "input", "keyevent", "BACK")
 time.sleep(2); tap("I said it right"); check("an alert can be taken back", bool(wait_for("Nothing to check", 10)))
-words = [w for w in re.findall(r'<node [^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen()) if int(w[2]) - int(w[0]) < 400 and 700 < int(w[1]) < 1700]
-if words: x = list(map(int, words[-1])); adb("shell", "input", "tap", str((x[0] + x[2]) // 2), str((x[1] + x[3]) // 2))
+text = re.search(r'text="وَٱلضُّحَىٰ[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+if text: adb("shell", "input", "tap", str((int(text[1]) + int(text[3])) // 2 + 20), str(int(text[2]) + 90))  # a word in the middle of the first line
+else: print("no text to tap:", re.findall(r'text="([^"]+)"', screen()))
+time.sleep(2); shot("tapped")
 check("a word in the text can be tapped", bool(wait_for("I made a mistake here", 10))); shot("correct"); tap("I made a mistake here")
 check("a missed mistake can be marked", bool(wait_for("Marked by you", 10))); shot("corrected")
 
