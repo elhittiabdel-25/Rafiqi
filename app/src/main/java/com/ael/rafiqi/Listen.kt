@@ -53,7 +53,7 @@ class Listen(private val scope: CoroutineScope, private val cache: File, private
                 val file = withContext(Dispatchers.IO) { find(number) ?: fetch(number, cache) }
                 player = MediaPlayer().apply {
                     setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    setOnCompletionListener { stop() }
+                    setOnCompletionListener { this@Listen.stop() } // not only the player's own stop()
                     setDataSource(file.path)
                     prepare() // a small file on the phone
                     start()
