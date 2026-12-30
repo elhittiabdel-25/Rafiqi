@@ -10,6 +10,7 @@ Everything runs on the phone. The app has no internet permission, so a recitatio
 - **Hide words** leaves the page blank. Each word shows about a second after you say it: green if it was right, red if it was wrong or left out. The whole text comes back when you stop.
 - It checks for words left out, skipped ayahs, and words said differently, even by one letter or one short vowel.
 - A mistake you go back and put right disappears.
+- After a recitation the result comes first, then the ayahs you recited. You can say that a red word was right, or tap a word that should have been red. Corrections go into a note beside the recording when you share it. They do not change how the app hears.
 
 Not checked yet: doubled letters (shadda), long vowels cut short, ghunna and the other tajweed rules.
 

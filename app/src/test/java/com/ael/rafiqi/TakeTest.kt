@@ -68,6 +68,22 @@ class TakeTest {
         assertTrue("a later word changes nothing here", part == (take + check("[[0,12],[20,31]]", leftOut(5), leftOut(6), leftOut(7))).within(6..24))
     }
 
+    @Test fun `the reader takes an alert back, marks a word that was missed, and changes his mind`() {
+        val take = Take(duha) + check("[[0,12]]", leftOut(5), leftOut(6), """{"at":9,"kind":"vowel","heard":""}""")
+        val corrected = take.correct(6).correct(2)
+        assertEquals(listOf(Alert("mine", 2..2), Alert("vowel", 9..9)), corrected.toCheck)
+        assertEquals(listOf(Alert("left_out", 5..6)), corrected.saidRight)
+        assertEquals("words he did say count as heard", take.heard + 2, corrected.heard)
+        assertEquals(take, corrected.correct(2).correct(5))
+        val report = corrected.report("1.2.8")
+        assertTrue(report, "ayahs 1 to 4" in report && "but said right:\n93:3:1 ${duha[5]} ${duha[6]} (left_out)" in report && "missed:\n93:2:2 ${duha[2]} (mine)" in report)
+    }
+
+    @Test fun `what was recited of a long surah`() {
+        assertEquals(null, Take(surah(2)).span)
+        assertEquals(3..20, (Take(surah(2)) + check("[[3,9],[12,20]]")).span)
+    }
+
     @Test fun `sounds are written the Arabic way`() {
         val written = mapOf("لءAخiرaتi" to "لْآخِرَتِ", "فaءaغشA" to "فَأَغْشَا", "سAءiلa" to "سَائِلَ", "ءiذA" to "إِذَا", "يaتIمaں" to "يَتِيمَن", "وaءuمiرتu" to "وَؤُمِرْتُ")
         assertEquals(written, written.mapValues { arabic(it.key) })

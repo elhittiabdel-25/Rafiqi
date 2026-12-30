@@ -3,7 +3,7 @@ Recite from memory. Rafiqi listens and marks the words to check again.
 Rafiqi listens to you recite the Quran, follows you word by word, and marks the words to check again.
 
 HOW IT WORKS
-Choose a surah, tap Start and recite. Each word turns green as you say it. A word that sounded different, or that you left out, turns red. When you stop, you see what Rafiqi heard. Tap a word to find it in the text.
+Choose a surah, tap Start and recite. Each word turns green as you say it. A word that sounded different, or that you left out, turns red. When you stop, you see what Rafiqi heard. Tap a word to find it in the text. If Rafiqi was wrong, you can correct it.
 
 TEST YOUR MEMORY
 Turn on "Hide words" and the page stays blank. Each word appears about a second after you say it: green if it was right, red if it was wrong or left out.

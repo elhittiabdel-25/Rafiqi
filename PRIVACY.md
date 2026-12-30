@@ -1,6 +1,6 @@
 # Rafiqi privacy policy
 
-Effective 26 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
+Effective 30 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 
 **Rafiqi collects no data.** It listens to your recitation on your phone, and it has no internet access to send it anywhere.
 
@@ -8,8 +8,8 @@ Effective 26 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 
 - Rafiqi uses the microphone only while you recite: from the moment you tap Start until you tap Stop or leave the app.
 - Your phone compares what you say with the text of the Quran by itself. Your voice is not sent to us or to anyone else.
-- Your last recitation is kept on your phone as a sound file, so that you can share it. The next recitation replaces it. Clearing the app's storage or uninstalling the app deletes it.
-- It leaves your phone only if you tap "Share this recitation" and choose where to send it. From then on, the privacy policy of the app you chose applies.
+- Your last recitation is kept on your phone as a sound file, so that you can share it. The next recitation replaces it, together with any corrections you made. Clearing the app's storage or uninstalling the app deletes it.
+- It leaves your phone only if you tap "Share this recitation" and choose where to send it. A short text goes with it: the words Rafiqi marked, your own corrections, and the version of the app. From then on, the privacy policy of the app you chose applies.
 
 ## What else stays on your phone
 

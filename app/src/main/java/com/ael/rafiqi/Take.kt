@@ -4,19 +4,48 @@ import dev.tilawa.TilawaEvent
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Words worth checking again. [kind]: "left_out", "word" when something else was said ([heard], in Arabic letters), or "vowel". */
+/** Words worth checking again. [kind]: "left_out", "word" when something else was said ([heard], in Arabic letters), "vowel", or "mine" when the reader marked it. */
 data class Alert(val kind: String, val words: IntRange, val heard: String = "")
 
-/** What the screen shows of one recitation, built from the engine's events one at a time. Words are counted from 0 through [surah]. */
-data class Take(val surah: Surah, val at: Int? = null, val judged: List<IntRange> = emptyList(), val toCheck: List<Alert> = emptyList()) {
+/**
+ * What the screen shows of one recitation, built from the engine's events one at a time. Words are counted from 0 through [surah].
+ * [saidRight]: the alerts the reader took back.
+ */
+data class Take(
+    val surah: Surah, val at: Int? = null, val judged: List<IntRange> = emptyList(), val toCheck: List<Alert> = emptyList(), val saidRight: List<Alert> = emptyList(),
+) {
+    /** From the first word recited to the last. */
+    val span = if (judged.isEmpty()) null else judged.first().first..judged.last().last
     val heard = judged.sumOf { it.count() } - toCheck.filter { it.kind == "left_out" }.sumOf { it.words.count() }
 
     /** What there is to show of it on [words]. */
     fun within(words: IntRange) = copy(
         at = at?.takeIf { it in words },
         judged = judged.mapNotNull { it.and(words) },
-        toCheck = toCheck.mapNotNull { a -> a.words.and(words)?.let { a.copy(words = it) } },
+        toCheck = toCheck.mapNotNull { it.within(words) },
+        saidRight = saidRight.mapNotNull { it.within(words) },
     )
+
+    /** The reader's own word on word [at], once the recitation is over: a red word was right, another one was a mistake. Said again, it is taken back. */
+    fun correct(at: Int): Take {
+        val red = toCheck.find { at in it.words }
+        val right = saidRight.find { at in it.words }
+        return when {
+            red?.kind == "mine" -> copy(toCheck = toCheck - red)
+            red != null -> copy(toCheck = toCheck - red, saidRight = saidRight + red)
+            else -> copy(toCheck = (toCheck + (right ?: Alert("mine", at..at))).sortedBy { it.words.first }, saidRight = saidRight - setOfNotNull(right))
+        }
+    }
+
+    /** What Rafiqi marked and what the reader says about it, as text to go with the recording. */
+    fun report(version: String): String {
+        fun line(a: Alert) = "${surah.title.number}:${surah.ayahOf(a.words.first)}:${a.words.first - surah.first(surah.ayahOf(a.words.first)) + 1} " +
+            a.words.joinToString(" ") { surah[it] } + " (${a.kind}${if (a.heard.isEmpty()) "" else ", sounded like ${a.heard}"})"
+        fun part(title: String, alerts: List<Alert>) = "$title\n" + if (alerts.isEmpty()) "none\n" else alerts.joinToString("") { line(it) + "\n" }
+        val (mine, red) = toCheck.partition { it.kind == "mine" }
+        return "Rafiqi $version, ${surah.title.number}. ${surah.title.name}" + span?.let { ", ayahs ${surah.ayahOf(it.first)} to ${surah.ayahOf(it.last)}" }.orEmpty() + "\n(surah:ayah:word)\n\n" +
+            listOf(part("Marked by Rafiqi:", red), part("Marked by Rafiqi, but said right:", saidRight), part("Mistakes Rafiqi missed:", mine)).joinToString("\n")
+    }
 
     operator fun plus(e: TilawaEvent): Take = when {
         e is TilawaEvent.Position -> {
@@ -30,6 +59,8 @@ data class Take(val surah: Surah, val at: Int? = null, val judged: List<IntRange
         else -> this
     }
 }
+
+private fun Alert.within(run: IntRange) = words.and(run)?.let { copy(words = it) }
 
 private fun IntRange.and(other: IntRange) = (maxOf(first, other.first)..minOf(last, other.last)).takeUnless { it.isEmpty() }
 

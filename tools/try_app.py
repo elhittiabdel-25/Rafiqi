@@ -91,6 +91,11 @@ check("a wrong word in ayah 9: it says so, and nothing else", text.count('?"') =
 tap("Share this recitation"); time.sleep(4); shot("share")
 check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
 adb("shell", "input", "keyevent", "BACK")
+time.sleep(2); tap("I said it right"); check("an alert can be taken back", bool(wait_for("Nothing to check", 10)))
+words = [w for w in re.findall(r'<node [^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen()) if int(w[2]) - int(w[0]) < 400 and 700 < int(w[1]) < 1700]
+if words: x = list(map(int, words[-1])); adb("shell", "input", "tap", str((x[0] + x[2]) // 2), str((x[1] + x[3]) // 2))
+check("a word in the text can be tapped", bool(wait_for("I made a mistake here", 10))); shot("correct"); tap("I made a mistake here")
+check("a missed mistake can be marked", bool(wait_for("Marked by you", 10))); shot("corrected")
 
 # at night, and on a screen too small for the whole surah: the line being read has to stay in view (see the screenshots)
 adb("shell", "cmd", "uimode", "night", "yes"); adb("shell", "wm", "density", "560")
@@ -121,6 +126,13 @@ check("another surah by heart: every word heard", "71 of 71 words heard" in text
 check("another surah by heart: the wrong word, and nothing else", text.count('?"') == 1 and "Different word?" in text and "Ayah 2" in text)
 tap("Different word\\?"); time.sleep(2); shot("by_heart_3_shown"); check("a tap on it shows it in the text", WORDS[1][2] in screen())
 
+# stopping early: the result comes up at once and speaks of what was recited, not of the whole surah
+text = recite("early", LAYL[:4])
+said = sum(len(w) for w in WORDS[:4])
+check("stopped after ayah 4: the result is on the screen, about these ayahs", f"{said} of {said} words heard" in text and "Ayahs 1 to 4 of 21" in text)
+for _ in range(3): adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
+time.sleep(1); shot("early_text"); check("the rest of the surah is not in the way", WORDS[20][0] not in screen())
+
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
     return b"running" in adb("shell", "cmd", "appops", "get", APP, "RECORD_AUDIO")
@@ -128,7 +140,7 @@ def recording():
 
 adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
 wait_for("Tap the button", 60); tap("Start"); check("the microphone opens", bool(wait_for("Listening", 20)) and recording()); shot("microphone")
-tap("Stop"); check("silence: no words heard", bool(wait_for("0 of 71 words heard", 30))); shot("silence")
+tap("Stop"); check("silence: no words heard", bool(wait_for("No words heard", 30))); shot("silence")
 check("Stop closes the microphone", not recording())
 tap("Recite again"); adb("shell", "input", "keyevent", "HOME"); time.sleep(8)
 check("leaving the app closes the microphone", not recording())

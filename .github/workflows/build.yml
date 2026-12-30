@@ -37,7 +37,7 @@ jobs:
           V=1.2.${{ github.run_number }}
           mv app/build/outputs/apk/release/app-release.apk Rafiqi-$V.apk
           mv app/build/outputs/bundle/release/app-release.aab Rafiqi-$V.aab
-          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Test version. The whole Quran, a mode that hides the words until you say them, and a check with a second model that listens to each word again, so fewer right words turn red." --target ${{ github.sha }}
+          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Test version. The result comes first when you stop, for the ayahs you recited, and you can correct what Rafiqi marked or missed." --target ${{ github.sha }}
       # PLAY_SERVICE_ACCOUNT_JSON: the key of the Play Console service account that may release this app
       - name: Google Play
         if: inputs.play

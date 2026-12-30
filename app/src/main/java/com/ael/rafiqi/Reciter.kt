@@ -67,6 +67,11 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** Completed to end the recitation in progress, even while its microphone is still opening. */
     private var ending = CompletableDeferred<Unit>()
 
+    /** See [Take.correct]. */
+    fun correct(at: Int) {
+        if (done) take = take?.correct(at)
+    }
+
     /** The last recitation as a 16 kHz mono WAV file, to share it. */
     var recording = File("")
         private set
