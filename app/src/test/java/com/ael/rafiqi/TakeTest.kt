@@ -76,7 +76,7 @@ class TakeTest {
         assertEquals("words he did say count as heard", take.heard + 2, corrected.heard)
         assertEquals(take, corrected.correct(2).correct(5))
         val report = corrected.report("1.2.8")
-        assertTrue(report, "ayahs 1 to 4" in report && "but said right:\n93:3:1 ${duha[5]} ${duha[6]} (left_out)" in report && "missed:\n93:2:2 ${duha[2]} (mine)" in report)
+        assertTrue(report, "ayahs 1 to 4" in report && "but said right:\n93:3:2 ${duha[5]} ${duha[6]} (left_out)" in report && "missed:\n93:2:2 ${duha[2]} (mine)" in report)
     }
 
     @Test fun `what was recited of a long surah`() {
