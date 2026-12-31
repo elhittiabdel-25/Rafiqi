@@ -152,11 +152,13 @@ class MainActivity : ComponentActivity() {
 // primary: recited, error: to check again, onSurfaceVariant: not recited yet
 private val Day = lightColorScheme(
     primary = Color(0xFF1B6E3C), onPrimary = Color.White, primaryContainer = Color(0xFFD8EBD9),
+    secondaryContainer = Color(0xFFD8EBD9), onSecondaryContainer = Color(0xFF2B2A27), surfaceContainerHigh = Color(0xFFFFFCF5),
     error = Color(0xFFB3261E), errorContainer = Color(0xFFFBE0DC),
     background = Color(0xFFFAF6EC), onBackground = Color(0xFF2B2A27), onSurfaceVariant = Color(0xFF6B665A), outlineVariant = Color(0xFFDDD5C3),
 )
 private val Night = darkColorScheme(
     primary = Color(0xFF7FD69B), onPrimary = Color(0xFF07331A), primaryContainer = Color(0xFF1D3B29),
+    secondaryContainer = Color(0xFF1D3B29), onSecondaryContainer = Color(0xFFE9E4D8), surfaceContainerHigh = Color(0xFF22272B),
     error = Color(0xFFFFA39A), errorContainer = Color(0xFF4A1F1B),
     background = Color(0xFF14171A), onBackground = Color(0xFFE9E4D8), onSurfaceVariant = Color(0xFFA39D90), outlineVariant = Color(0xFF34383C),
 )

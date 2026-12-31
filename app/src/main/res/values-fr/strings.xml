@@ -148,4 +148,5 @@
     <string name="guide_learn_text">Écoutez un verset, lisez-le, puis récitez-le avec de moins en moins de mots visibles. Une fois su, il rejoint les précédents.</string>
     <string name="guide_goal">Un peu chaque jour</string>
     <string name="guide_goal_text">Choisissez un petit objectif, et un rappel si vous voulez, par exemple après Fajr. Vous avez un jour de repos par semaine.</string>
+    <string name="other_surahs">Autres sourates</string>
 </resources>

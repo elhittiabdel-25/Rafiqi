@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -80,14 +81,14 @@ internal fun Today(reciter: Reciter, modifier: Modifier, recite: () -> Unit, cho
                 val title = reciter.titles[lesson.surah - 1]
                 Entry(row, ready, title, stringResource(R.string.go_on_with, ayahs(lesson.unit(title)))) { reciter.learn(lesson); recite() }
             }
-            Column(row.padding(horizontal = 20.dp)) { TextButton(chooseToLearn, Modifier.heightIn(min = 48.dp), enabled = ready) { Text(stringResource(R.string.learn_choose)) } }
+            Column(row.padding(horizontal = 20.dp)) { TextButton(chooseToLearn, Modifier.heightIn(min = 48.dp), enabled = ready, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.learn_choose)) } }
         }
         if (weak.isNotEmpty()) item { Heading(stringResource(R.string.to_practise), null, row) }
         items(weak) { Practise(it, reciter, row, ready) { title, ayahs -> reciter.open(title, ayahs); recite() } }
         item {
             Column(row.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                TextButton({ setting = true }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.goal_and_reminder)) }
-                TextButton({ reciter.guide = Guide.Welcome }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.how_it_works)) }
+                TextButton({ setting = true }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.goal_and_reminder)) }
+                TextButton({ reciter.guide = Guide.Welcome }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.how_it_works)) }
             }
         }
     }

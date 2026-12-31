@@ -148,4 +148,5 @@
     <string name="guide_learn_text">Hear an ayah, read it, then recite it with fewer and fewer words in sight. When it holds, it joins the ones before.</string>
     <string name="guide_goal">A little every day</string>
     <string name="guide_goal_text">Choose a small goal, and a reminder if you like, for example after Fajr. You have one day of rest a week.</string>
+    <string name="other_surahs">Other surahs</string>
 </resources>

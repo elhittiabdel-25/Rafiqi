@@ -67,21 +67,11 @@ internal fun MyQuran(reciter: Reciter, modifier: Modifier, history: () -> Unit, 
                 Text(stringResource(R.string.my_quran_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        items(reciter.titles) { title ->
-            val part = held[title.number]
-            val share = (part?.known ?: 0) / title.ayahs.toFloat()
-            val name = title.shown()
-            val described = "${title.number}. $name. " + stringResource(R.string.known_ayahs, part?.known ?: 0, title.ayahs)
-            Box(
-                Modifier.height(72.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)).clickable { open = title }
-                    .clearAndSetSemantics { contentDescription = described; onClick { open = title; true } },
-            ) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(share).background(colors.primary.copy(alpha = .45f * (part?.fresh ?: 1f))))
-                Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                    Text("${title.number}", color = colors.onBackground, style = MaterialTheme.typography.titleMedium)
-                    Text(name, color = colors.onBackground, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                }
-            }
+        // The surahs that are begun come first: most people know the short ones at the end of the Quran.
+        val (begun, others) = reciter.titles.partition { (held[it.number]?.known ?: 0) > 0 }
+        for ((heading, titles) in listOf(null to begun, R.string.other_surahs to others)) {
+            if (heading != null && begun.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(heading), Modifier.padding(top = 12.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium) }
+            items(titles) { title -> Cell(title, held[title.number]) { open = title } }
         }
     }
     open?.let { title ->
@@ -101,5 +91,24 @@ internal fun MyQuran(reciter: Reciter, modifier: Modifier, history: () -> Unit, 
                 }
             },
         )
+    }
+}
+
+/** A surah: its number and name over as much green as is known of it. */
+@Composable
+private fun Cell(title: Title, part: Held?, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val share = (part?.known ?: 0) / title.ayahs.toFloat()
+    val name = title.shown()
+    val described = "${title.number}. $name. " + stringResource(R.string.known_ayahs, part?.known ?: 0, title.ayahs)
+    Box(
+        Modifier.height(72.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)).clickable(onClick = open)
+            .clearAndSetSemantics { contentDescription = described; onClick { open(); true } },
+    ) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(share).background(colors.primary.copy(alpha = .45f * (part?.fresh ?: 1f))))
+        Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Text("${title.number}", color = colors.onBackground, style = MaterialTheme.typography.titleMedium)
+            Text(name, color = colors.onBackground, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
     }
 }

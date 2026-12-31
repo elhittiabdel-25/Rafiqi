@@ -225,7 +225,7 @@ def fill(label, value):
     if m: adb("shell", "input", "tap", str(int(m[3]) + 60), str(int(m[4]) + 60)); time.sleep(1); adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); adb("shell", "input", "keyevent", "DEL", "DEL"); adb("shell", "input", "text", value); time.sleep(1)
     else: print("no field", label)
 fill("Hour .0–23.", str(at // 60 % 24)); fill("Minutes", f"{at % 60:02}"); shot("goal"); adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tap("OK"); time.sleep(1)
-check("the goal is 10", "of 10" in screen()); adb("shell", "input", "keyevent", "HOME")
+check("the goal is 10", b'name="goal" value="10"' in adb("exec-out", "run-as", APP, "cat", "shared_prefs/settings.xml")); adb("shell", "input", "keyevent", "HOME")
 def notified(): return f"pkg={APP}".encode() in adb("shell", "dumpsys", "notification", "--noredact")
 end = time.time() + 900
 while time.time() < end and not notified(): time.sleep(10)
@@ -250,7 +250,7 @@ for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلم�
     check(f"the app speaks {language}", bool(wait_for(word, 60))); wait_for({"fr": "37 mots entendus sur 40", "ar": "37 من 40"}[language], 120); time.sleep(1); shot(f"{language}_result")
     now = screen(); check(f"only 0-9 in {language}", not re.search("[٠-٩۰-۹]", " ".join(re.findall(r'text="([^"]*)"', now))))
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); time.sleep(12)
-    shot(f"{language}_today"); tap({"fr": "Mon Coran", "ar": "حفظي"}[language]); time.sleep(3); shot(f"{language}_my_quran"); tap({"fr": "Historique", "ar": "السجل"}[language]); check(f"ayah 7 is to be practised, in {language}", bool(wait_for({"fr": "Mots à travailler", "ar": "كلمات تحتاج إلى مراجعة"}[language], 10))); shot(f"{language}_history")
+    shot(f"{language}_today"); tap({"fr": "Mon Coran", "ar": "حفظي"}[language]); time.sleep(3); shot(f"{language}_my_quran"); tap({"fr": "Historique", "ar": "السجل"}[language]); time.sleep(3); language == "ar" and check("ayah 7, skipped twice by now, is to be practised", bool(wait_for("كلمات تحتاج إلى مراجعة", 10))); shot(f"{language}_history")
 adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en")
 home(); tap("Recite"); wait_for("Tap the button", 60)
 
