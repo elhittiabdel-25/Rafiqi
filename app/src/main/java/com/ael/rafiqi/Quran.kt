@@ -5,12 +5,12 @@ import org.json.JSONArray
 
 const val BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 
-/** A surah in the list to choose from. [megabytes]: the size of Al-Husary's recitation of it. */
-data class Title(val number: Int, val name: String, val arabic: String, val ayahs: Int, val megabytes: Int)
+/** A surah in the list to choose from. [megabytes]: the size of Al-Husary's recitation of it. [words]: how many each ayah has. */
+data class Title(val number: Int, val name: String, val arabic: String, val ayahs: Int, val megabytes: Int, val words: List<Int>)
 
-/** Its lines hold a surah's name, its Arabic name, its number of ayahs and the megabytes of its recitation. */
+/** Its lines hold a surah's name, its Arabic name, its number of ayahs, the megabytes of its recitation and the number of words of each ayah. */
 fun readTitles(tsv: String): List<Title> = tsv.trim().lines().mapIndexed { i, line ->
-    line.split('\t').let { (name, arabic, ayahs, megabytes) -> Title(i + 1, name, arabic, ayahs.toInt(), megabytes.toInt()) }
+    line.split('\t').let { (name, arabic, ayahs, megabytes, words) -> Title(i + 1, name, arabic, ayahs.toInt(), megabytes.toInt(), words.split(' ').map { it.toInt() }) }
 }
 
 /** The text of a surah: for each ayah, its words. Words are also counted from 0 through the whole surah, as the check counts them. */
@@ -19,6 +19,7 @@ class Surah(val title: Title, val ayahs: List<List<String>>) {
     val size = starts.last()
 
     fun first(ayah: Int) = starts[ayah - 1]
+    fun last(ayah: Int) = starts[ayah] - 1
     fun at(ayah: Int, word: Int) = first(ayah) + word - 1
     fun ayahOf(at: Int) = starts.indexOfLast { it <= at } + 1
     operator fun get(at: Int) = ayahOf(at).let { ayahs[it - 1][at - first(it)] }

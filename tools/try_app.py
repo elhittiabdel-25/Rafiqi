@@ -77,6 +77,19 @@ for surah in ("092", "093"):
 print(adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk").decode())
 adb("logcat", "-c")
 
+
+def home():
+    """Starts the app as a user does: on the page of today."""
+    adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
+
+
+# the guide of a new user, then the first page
+home(); check("a new user is welcomed", bool(wait_for("Welcome to Rafiqi", 90)))
+for i in range(6): time.sleep(1); shot(f"guide_{i}"); tap("Begin" if i == 5 else "Next")
+check("the guide leads to today's page", bool(wait_for("Choose a surah to learn", 90))); shot("today_new")
+home(); check("the guide is shown once", bool(wait_for("Choose a surah to learn", 90)))
+
+AYAH_1 = next(a["w"][0] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 93)
 AYAHS = [f"ayahs/093{a:03}.mp3" for a in range(1, 12)]
 text = recite("clean", AYAHS)
 check("a good recitation: every word heard", "40 of 40 words heard" in text)
@@ -127,7 +140,7 @@ LAYL = [f"ayahs/092{a:03}.mp3" for a in range(1, 22)]
 WORDS = [a["w"] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 92]
 join([LAYL[1], LAYL[0]], "wrong.wav", "[0]atrim=0:1.62[a];[1]atrim=1.185[b];[a][b]concat=v=0:a=1")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "15", "pause.wav"], check=True)
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
+home(); tap("Recite"); wait_for("Tap the button", 60)
 tap("93. Ad-Duha"); check("the list of surahs opens", bool(wait_for("Al-Layl", 20))); shot("surahs"); tap("Al-Layl")
 check("another surah opens", bool(wait_for(re.escape(WORDS[0][0]), 20))); shot("layl")
 tap("Hide words"); check("its words can be hidden", bool(wait_for("by heart", 20)) and WORDS[0][0] not in screen()); shot("hidden")
@@ -152,8 +165,9 @@ for _ in range(3): adb("shell", "input", "swipe", "500", "1500", "500", "500", "
 time.sleep(1); shot("early_text"); check("the rest of the surah is not in the way", WORDS[20][0] not in screen())
 
 # some ayahs only: 6 to 8 of Ad-Duha, typed in; the recording begins there
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
-tap("History"); check("the history has the recitations", bool(wait_for("92. Al-Layl · Ayahs 1 to 4", 10)) and "93. Ad-Duha" in screen()); shot("history"); adb("shell", "input", "keyevent", "BACK"); time.sleep(1)
+home(); tap("Recite"); wait_for("Tap the button", 60)
+tap("My Quran"); check("My Quran counts the ayahs recited by heart: all 21, ayah 2 at the second try", bool(wait_for("Ayahs by heart: 21", 20))); shot("my_quran")
+tap("History"); check("the history has the recitations", bool(wait_for("92. Al-Layl · Ayahs 1 to 4", 10)) and "93. Ad-Duha" in screen()); shot("history"); adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tap("Recite"); time.sleep(1)
 tap("92. Al-Layl"); wait_for("Ad-Duha", 20); tap("Ad-Duha"); wait_for("Start", 20)
 tap("Ayahs 1 to 11"); wait_for("Which ayahs", 10)
 for field, value in (("1", "6"), ("11", "8")):
@@ -184,24 +198,68 @@ ready = wait_for(r'text="Hear ayah \d+"', 10); tap(r"Hear ayah \d+")
 check("an ayah of it plays without internet", bool(ready and wait_for(r"Stop ayah \d", 10))); shot("offline"); tap("Close")
 adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable")
 
+# a whole surah by heart: the card to share
+tap("Ayahs 6 to 8"); tap("Whole surah"); time.sleep(3)
+text = recite("whole", AYAHS); check("a surah by heart without a mistake", "40 of 40 words heard" in text and "Nothing to check" in text)
+tap("Share a card"); time.sleep(5); shot("card_shared"); adb("shell", "input", "keyevent", "BACK")
+card = adb("exec-out", "run-as", APP, "cat", "cache/shared/Rafiqi 93.png"); open("screens/card.png", "wb").write(card); check("there is a card", len(card) > 20000)
+
+# a lesson: ayahs 1 to 3 of Ad-Duha, which are very short
+home(); tap("Recite"); wait_for("Tap the button", 60); tap("Learn"); check("a lesson begins by listening", bool(wait_for("Listen to Al-Husary", 20)) and "Ayahs 1 to 3" in screen() and "Step 1 of 4" in screen()); shot("lesson_1")
+tap("Next"); check("then reading", bool(wait_for("recite with the text", 20))); shot("lesson_2")
+join(AYAHS[:3], "lesson.wav", "concat=n=3:v=0:a=1,apad=pad_dur=20"); adb("push", "lesson.wav", "/data/local/tmp/"); adb("shell", f"cat /data/local/tmp/lesson.wav | run-as {APP} sh -c 'cat > files/lesson.wav'")
+def lesson():
+    adb("shell", "am", "force-stop", APP); calm(); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "lesson.wav", "--ez", "lesson", "true")
+    before = time.time(); return wait_for("Well recited!", 90) and time.time() - before
+took = lesson(); shot("lesson_2_done"); print("lesson took", took); check("the lesson hears it, and stops by itself", bool(took))
+tap("Next"); check("then half of the words are hidden", bool(wait_for("Every other word is hidden", 20))); shot("lesson_3")
+check("half of the words by heart", bool(lesson())); tap("Next"); check("then all of them", bool(wait_for("Now by heart", 20))); shot("lesson_4")
+check("all of the words by heart", bool(lesson())); tap("Next"); check("then the next ayah", bool(wait_for("Step 1 of 5", 20)) and "Ayah 4" in screen()); shot("lesson_5")
+home(); check("the lesson waits on today's page", bool(wait_for("Go on: Ayah 4", 60))); shot("today")
+
+# goal and reminder
+tap("Goal and reminder"); wait_for("How many ayahs a day", 10); tap("10"); tap("Daily reminder"); time.sleep(2)
+hour, minute = map(int, adb("shell", "date", "+%H:%M").decode().split(":")); at = hour * 60 + minute + 3
+def fill(label, value):
+    m = re.search(rf'text="{label}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if m: adb("shell", "input", "tap", str(int(m[3]) + 60), str(int(m[4]) + 60)); time.sleep(1); adb("shell", "input", "keyevent", "KEYCODE_MOVE_END"); adb("shell", "input", "keyevent", "DEL", "DEL"); adb("shell", "input", "text", value); time.sleep(1)
+    else: print("no field", label)
+fill("Hour .0–23.", str(at // 60 % 24)); fill("Minutes", f"{at % 60:02}"); shot("goal"); adb("shell", "input", "keyevent", "BACK"); time.sleep(1); tap("OK"); time.sleep(1)
+check("the goal is 10", "of 10" in screen()); adb("shell", "input", "keyevent", "HOME")
+def notified(): return f"pkg={APP}".encode() in adb("shell", "dumpsys", "notification", "--noredact")
+end = time.time() + 900
+while time.time() < end and not notified(): time.sleep(10)
+check("the reminder comes", notified()); print("minutes after its time:", round((time.time() - end + 900) / 60 - 3, 1))
+adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2); shot("reminder"); adb("shell", "cmd", "statusbar", "collapse")
+
+# two days later
+adb("root"); time.sleep(5); adb("wait-for-device"); adb("shell", "settings", "put", "global", "auto_time", "0"); later = time.strftime("%m%d%H%M%Y", time.gmtime(time.time() + 2 * 86400)); print(adb("shell", "date", "-u", later).decode())
+home(); check("what was recited by heart is due", bool(wait_for("These ayahs are due today", 60)) and "92. Al-Layl" in screen() and "93. Ad-Duha" in screen()); shot("today_later")
+tap("My Quran"); wait_for("Ayahs by heart", 10); shot("my_quran_later"); tap("Today"); tap("93. Ad-Duha"); check("a tap opens it, with its words hidden", bool(wait_for("by heart. Each word", 20)) and AYAH_1 not in screen()); shot("review")
+adb("shell", "date", "-u", time.strftime("%m%d%H%M%Y", time.gmtime()))
+
+# an update shows what is new
+adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk"); adb("shell", "run-as", APP, "sed", "-i", "/guide/d", "shared_prefs/settings.xml")
+home(); check("after an update, the guide shows what is new", bool(wait_for("New in Rafiqi", 60))); shot("whats_new"); tap("Skip"); wait_for("Choose a surah to learn", 90)
+
 # the other languages, with ayah 7 skipped again each time, so that it is a passage to practise by then
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60); tap("Ayahs 6 to 8"); tap("Whole surah"); time.sleep(3)
+adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en"); home(); tap("Recite"); wait_for("Tap the button", 60)
 for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلمات")):
     adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", language)
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "skipped.wav")
     check(f"the app speaks {language}", bool(wait_for(word, 60))); wait_for({"fr": "37 mots entendus sur 40", "ar": "37 من 40"}[language], 120); time.sleep(1); shot(f"{language}_result")
     now = screen(); check(f"only 0-9 in {language}", not re.search("[٠-٩۰-۹]", " ".join(re.findall(r'text="([^"]*)"', now))))
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); time.sleep(12)
-    tap({"fr": "Historique", "ar": "السجل"}[language]); check(f"ayah 7 is to be practised, in {language}", bool(wait_for({"fr": "Mots à travailler", "ar": "كلمات تحتاج إلى مراجعة"}[language], 10))); shot(f"{language}_history")
+    shot(f"{language}_today"); tap({"fr": "Mon Coran", "ar": "حفظي"}[language]); time.sleep(3); shot(f"{language}_my_quran"); tap({"fr": "Historique", "ar": "السجل"}[language]); check(f"ayah 7 is to be practised, in {language}", bool(wait_for({"fr": "Mots à travailler", "ar": "كلمات تحتاج إلى مراجعة"}[language], 10))); shot(f"{language}_history")
 adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en")
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); wait_for("Tap the button", 60)
+home(); tap("Recite"); wait_for("Tap the button", 60)
 
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes
 def recording():
     return b"running" in adb("shell", "cmd", "appops", "get", APP, "RECORD_AUDIO")
 
 
-adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
+home(); tap("Recite")
 wait_for("Tap the button", 60); tap("Start"); check("the microphone opens", bool(wait_for("Listening", 20)) and recording()); shot("microphone")
 tap("Stop"); check("silence: no words heard", bool(wait_for("No words heard", 30))); shot("silence")
 check("Stop closes the microphone", not recording())

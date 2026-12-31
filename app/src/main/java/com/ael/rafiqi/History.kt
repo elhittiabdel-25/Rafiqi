@@ -6,17 +6,24 @@ import org.json.JSONObject
 /** A word that was red, by its place in the surah. */
 data class Missed(val at: Int, val ayah: Int, val word: String)
 
-/** One recitation as the history keeps it: the words from [first] to [last] of a surah, and those that stayed red after the reader's corrections. */
-data class Past(val time: Long, val surah: Int, val ayahs: IntRange, val first: Int, val last: Int, val heard: Int, val missed: List<Missed>) {
+/**
+ * One recitation as the history keeps it: the words from [first] to [last] of a surah, and those that stayed red after the reader's corrections.
+ * [heart]: the ayahs that were recited whole with their words hidden.
+ */
+data class Past(
+    val time: Long, val surah: Int, val ayahs: IntRange, val first: Int, val last: Int, val heard: Int, val missed: List<Missed>, val heart: IntRange? = null,
+) {
     fun json(): String = JSONObject().put("time", time).put("surah", surah).put("from", ayahs.first).put("to", ayahs.last).put("first", first).put("last", last).put("heard", heard)
-        .put("missed", JSONArray(missed.map { JSONArray(listOf(it.at, it.ayah, it.word)) })).toString()
+        .put("missed", JSONArray(missed.map { JSONArray(listOf(it.at, it.ayah, it.word)) })).apply { if (heart != null) put("heart", JSONArray(listOf(heart.first, heart.last))) }.toString()
 }
 
-/** Null when nothing was heard. */
-fun Take.past(time: Long): Past? = span?.let { span ->
+/** Null when nothing was heard. [hidden]: the words were hidden while they were recited. */
+fun Take.past(time: Long, hidden: Boolean): Past? = span?.let { span ->
+    val whole = (surah.ayahOf(span.first)..surah.ayahOf(span.last)).filter { surah.first(it) in span && surah.first(it) + surah.ayahs[it - 1].size - 1 in span }
     Past(
         time, surah.title.number, surah.ayahOf(span.first)..surah.ayahOf(span.last), span.first, span.last, heard,
         toCheck.flatMap { it.words }.distinct().map { Missed(it, surah.ayahOf(it), surah[it]) },
+        if (hidden && whole.isNotEmpty()) whole.first()..whole.last() else null,
     )
 }
 
@@ -27,6 +34,7 @@ fun readHistory(lines: String): List<Past> = lines.lines().filter { it.isNotBlan
     Past(
         o.getLong("time"), o.getInt("surah"), o.getInt("from")..o.getInt("to"), o.getInt("first"), o.getInt("last"), o.getInt("heard"),
         List(missed.length()) { i -> missed.getJSONArray(i).let { Missed(it.getInt(0), it.getInt(1), it.getString(2)) } },
+        o.optJSONArray("heart")?.let { it.getInt(0)..it.getInt(1) },
     )
 }
 

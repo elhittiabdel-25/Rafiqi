@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.system.Os
 import android.util.AtomicFile
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,7 +64,43 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** Whether a word only shows once it was recited. */
     var hide
         get() = hidden
-        set(on) { hidden = on; settings.edit().putBoolean("hide", on).apply() }
+        set(on) {
+            hidden = on
+            settings.edit().putBoolean("hide", on).apply()
+            if (!on && !done && !learning) byHeart = false // the words were in sight for a part of this recitation
+        }
+    /** Whether the words were hidden during the last recitation. */
+    var byHeart by mutableStateOf(false)
+        private set
+
+    /** What is held by heart, from the history. */
+    val memory by derivedStateOf { history.memory() }
+
+    /** The ayahs being learned. The lesson waits here while something else is recited. */
+    var lesson by mutableStateOf(settings.getString("lesson", null)?.let(::readLesson))
+        private set
+    /** Whether the lesson is what is on the screen. */
+    var learning by mutableStateOf(false)
+        private set
+    /** True when a lesson just ended: all its ayahs are on the screen, to be recited together. */
+    var learned by mutableStateOf(false)
+        private set
+    private var kept = false // whether the last recitation is in the history
+
+    private var ayahsADay by mutableStateOf(settings.getInt("goal", 5))
+    var goal
+        get() = ayahsADay
+        set(ayahs) { ayahsADay = ayahs; settings.edit().putInt("goal", ayahs).apply() }
+
+    /** The guide to show: for a new user, for an update that brought much, or none. */
+    var guide by mutableStateOf(
+        app.packageManager.getPackageInfo(app.packageName, 0).run { if (settings.getInt("guide", 0) >= GUIDE) null else if (firstInstallTime == lastUpdateTime) Guide.Welcome else Guide.New },
+    )
+
+    fun guided() {
+        guide = null
+        settings.edit().putInt("guide", GUIDE).apply()
+    }
 
     private var online by mutableStateOf(settings.getBoolean("online", false))
     /** Whether the user was told that hearing an ayah uses the internet, and agreed. */
@@ -72,7 +109,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         set(yes) { online = yes; settings.edit().putBoolean("online", yes).apply() }
     val listen = Listen(viewModelScope, File(app.cacheDir, "ayahs"), File(app.filesDir, "ayahs"))
 
-    private val historyFile = AtomicFile(File(app.filesDir, "history.jsonl"))
+    private val historyFile = historyFile(app)
     private val oneByOne = Dispatchers.IO.limitedParallelism(1) // so that an older history is never written over a newer one
 
     private var tilawa: Tilawa? = null
@@ -84,8 +121,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     /** See [Take.correct]. */
     fun correct(at: Int) {
         take = take?.correct(at)
-        if (!done) return // the history gets it at the end
-        history.firstOrNull()?.let { last -> take?.past(last.time)?.let { keepHistory(listOf(it) + history.drop(1)) } } // the latest one is this one
+        if (!done || !kept) return // the history gets it at the end, or not at all
+        history.firstOrNull()?.let { last -> take?.past(last.time, byHeart)?.let { keepHistory(listOf(it) + history.drop(1)) } } // the latest one is this one
     }
 
     /** The last recitation as a 16 kHz mono WAV file, to share it. */
@@ -104,7 +141,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                     unpackEngine(getApplication())
                     readTitles(getApplication<Application>().assets.open("surahs.tsv").reader().use { it.readText() })
                 }
-                history = withContext(oneByOne) { if (historyFile.baseFile.exists()) readHistory(historyFile.readFully().decodeToString()) else emptyList() }
+                history = withContext(oneByOne) { historyFile.read() }
                 show(titles[settings.getInt("surah", 93) - 1], settings.getInt("from", 1)..settings.getInt("to", Int.MAX_VALUE))
                 // The word verifier belongs to the engine's own checks, which Rafiqi's take the place of (tilawa-embedded.js).
                 tilawa = Tilawa.create(getApplication(), TilawaOptions(tier = "full", telemetry = false, extra = mapOf("wordVerifier" to false)))
@@ -122,7 +159,38 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         if (state != State.Ready) return
         settings.edit().putInt("surah", title.number).putInt("from", ayahs.first).putInt("to", ayahs.last).apply()
         listen.stop()
+        learning = false
+        learned = false
         viewModelScope.launch { show(title, ayahs) }
+    }
+
+    /** Opens some ayahs to recite them by heart. */
+    fun review(title: Title, ayahs: IntRange = 1..title.ayahs) {
+        hide = true
+        open(title, ayahs)
+    }
+
+    /** Opens a step of a lesson. */
+    fun learn(next: Lesson) {
+        if (state != State.Ready) return
+        listen.stop()
+        lesson = next
+        settings.edit().putString("lesson", next.toString()).apply()
+        learning = true
+        learned = false
+        val title = titles[next.surah - 1]
+        viewModelScope.launch { show(title, next.passage(title)) }
+    }
+
+    /** Goes on to the next step of the lesson, or ends it. */
+    fun goOn() {
+        val now = lesson ?: return
+        val title = titles[now.surah - 1]
+        now.next(title)?.let { return learn(it) }
+        lesson = null
+        settings.edit().remove("lesson").apply()
+        review(title, now.from..now.to)
+        learned = true
     }
 
     private suspend fun show(title: Title, ayahs: IntRange) {
@@ -144,7 +212,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     fun clearHistory() = keepHistory(emptyList())
 
     private fun keepHistory(all: List<Past>) {
-        history = all.take(500)
+        history = all.take(5000) // shortcut: what was last recited before these is forgotten, give the memory its own file if anyone gets there
         val text = history.joinToString("\n") { it.json() }
         viewModelScope.launch(oneByOne) {
             val file = historyFile.startWrite()
@@ -175,6 +243,9 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         take = Take(surah, chosen.ayahs)
         done = false
         slowestMs = 0
+        learned = false
+        byHeart = if (learning) lesson!!.step >= Step.Heart else hide
+        kept = !learning || byHeart // reading a new ayah for the first time is no mistake to remember
         ending = CompletableDeferred()
         viewModelScope.launch {
             var session: TilawaSession? = null
@@ -193,7 +264,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                 session?.dispose()
             }
             done = problem == null || take?.heard != 0
-            take?.past(time)?.let { keepHistory(listOf(it) + history) }
+            if (kept) take?.past(time, byHeart)?.let { keepHistory(listOf(it) + history) }
             state = State.Ready
         }
     }
@@ -206,6 +277,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         session.events.collect { e ->
             take = take?.plus(e)
             if (e is TilawaEvent.Position && e.state == "locked" && state == State.Listening) slowestMs = maxOf(slowestMs, SystemClock.elapsedRealtime() - startedAt - e.timeMs)
+            // A lesson has many short recitations, so each ends by itself. The last word is judged once it is over.
+            if (learning && state == State.Listening && take?.run { judged.lastOrNull()?.last == surah.last(ayahs.last) } == true) stop()
         }
     } catch (e: TilawaException) {
         problem = e.message
@@ -295,8 +368,14 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val RATE = 16_000
         const val HEADER = 44
+        const val GUIDE = 1 // one more when an update brings enough to be shown around again
     }
 }
+
+/** Empty before the first recitation. */
+internal fun AtomicFile.read() = if (baseFile.exists()) readHistory(readFully().decodeToString()) else emptyList()
+
+internal fun historyFile(context: Context) = AtomicFile(File(context.filesDir, "history.jsonl"))
 
 /**
  * The engine downloads its model on first use. It ships inside the app instead, copied to where the engine looks first, so

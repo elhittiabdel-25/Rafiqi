@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,8 +44,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -77,6 +82,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -120,13 +126,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // tools/try_app.py recites to a debug build with a recording: --es clip <file in the app's own folder>
+        // tools/try_app.py recites to a debug build with a recording: --es clip <file in the app's own folder>, --ez lesson true for the lesson
         val clip = intent.getStringExtra("clip")?.takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day) {
-                Screen(reciter)
+                Screen(reciter, clip != null)
                 if (clip != null) LaunchedEffect(Unit) {
                     snapshotFlow { reciter.state }.first { it == State.Ready }
+                    if (intent.getBooleanExtra("lesson", false)) reciter.lesson?.let(reciter::learn)
+                    snapshotFlow { reciter.take }.first { it != null }
                     if (!reciter.done) reciter.start(File(filesDir, clip))
                 }
             }
@@ -155,23 +163,44 @@ private val Night = darkColorScheme(
 
 private val Quran = FontFamily(Font(R.font.amiri_quran))
 
-private enum class Page { Recitation, Titles, History }
+private enum class Page { Today, Recitation, MyQuran, Titles, ToLearn, History }
 
+/** The three pages of the bar at the bottom. */
+private val PAGES = listOf(
+    Triple(Page.Today, R.string.today, R.drawable.ic_today), Triple(Page.Recitation, R.string.recite, R.drawable.ic_recite), Triple(Page.MyQuran, R.string.my_quran, R.drawable.ic_quran),
+)
+
+/** [clip]: a recording is about to be recited to the app, see [MainActivity.onCreate]. */
 @Composable
-private fun Screen(reciter: Reciter) {
-    var page by rememberSaveable { mutableStateOf(Page.Recitation) }
+private fun Screen(reciter: Reciter, clip: Boolean) {
+    var page by rememberSaveable { mutableStateOf(if (clip) Page.Recitation else Page.Today) }
     val take = reciter.take
-    if (page != Page.Recitation) BackHandler { page = Page.Recitation }
-    when {
-        page == Page.Titles && take != null -> Titles(reciter.titles, take.surah.title) {
-            reciter.open(it)
-            page = Page.Recitation
+    val busy = reciter.state in setOf(State.Opening, State.Listening, State.Finishing)
+    val guide = reciter.guide
+    if (guide != null && !clip) return GuidePage(guide, reciter::guided)
+    if (page != Page.Today && !busy) BackHandler {
+        page = when (page) { Page.Titles -> Page.Recitation; Page.History -> Page.MyQuran; else -> Page.Today }
+    }
+    val recite = { page = Page.Recitation }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+        val modifier = Modifier.weight(1f).fillMaxWidth()
+        when {
+            page == Page.Today -> Today(reciter, modifier, recite) { page = Page.ToLearn }
+            page == Page.MyQuran -> MyQuran(reciter, modifier, { page = Page.History }, recite)
+            page == Page.Titles && take != null -> Titles(reciter.titles, take.surah.title, modifier) { reciter.open(it); recite() }
+            page == Page.ToLearn -> Titles(reciter.titles, take?.surah?.title, modifier) { reciter.learn(Lesson(it.number, 1, it.ayahs)); recite() }
+            page == Page.History -> History(reciter, modifier) { title, ayahs -> reciter.open(title, ayahs); recite() }
+            else -> Recitation(reciter, take, modifier) { page = Page.Titles }
         }
-        page == Page.History -> History(reciter) { title, ayahs ->
-            reciter.open(title, ayahs)
-            page = Page.Recitation
+        // While reciting, the text gets the whole screen.
+        if (!busy) NavigationBar(containerColor = colors.background, windowInsets = WindowInsets(0)) {
+            for ((to, name, icon) in PAGES) NavigationBarItem(
+                page == to || to == Page.Recitation && page == Page.Titles || to == Page.MyQuran && page == Page.History || to == Page.Today && page == Page.ToLearn,
+                { page = to }, { Icon(painterResource(icon), null) }, label = { Text(stringResource(name)) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.primary, selectedTextColor = colors.primary, indicatorColor = colors.primaryContainer),
+            )
         }
-        else -> Recitation(reciter, take, { page = Page.Titles }) { page = Page.History }
     }
 }
 
@@ -181,11 +210,11 @@ internal fun Title.shown() = stringResource(R.string.surah_name, name, arabic)
 
 /** The list of surahs. */
 @Composable
-private fun Titles(titles: List<Title>, current: Title, choose: (Title) -> Unit) {
+private fun Titles(titles: List<Title>, current: Title?, modifier: Modifier, choose: (Title) -> Unit) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
-        Modifier.fillMaxSize().background(colors.background).safeDrawingPadding(),
-        rememberLazyListState(maxOf(0, current.number - 4)),
+        modifier,
+        rememberLazyListState(maxOf(0, (current?.number ?: 1) - 4)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(titles) { title ->
@@ -205,10 +234,16 @@ private fun Titles(titles: List<Title>, current: Title, choose: (Title) -> Unit)
 }
 
 @Composable
-private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, history: () -> Unit) {
+private fun Recitation(reciter: Reciter, take: Take?, modifier: Modifier, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val listening = reciter.state == State.Listening
-    val hidden = reciter.hide && !reciter.done
+    val lesson = reciter.lesson.takeIf { reciter.learning }
+    val hiding = when {
+        reciter.done -> Hiding.None
+        lesson != null -> if (lesson.step >= Step.Heart) Hiding.All else if (lesson.step == Step.Half) Hiding.Half else Hiding.None
+        else -> if (reciter.hide) Hiding.All else Hiding.None
+    }
+    val passed = lesson != null && reciter.done && take?.perfect == true
     var denied by remember { mutableStateOf(false) }
     val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         denied = !granted
@@ -239,10 +274,10 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
         if (item != null && list.layoutInfo.visibleItemsInfo.none { it.index == item }) list.scrollToItem(item)
     }
     Column(
-        Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().padding(horizontal = 20.dp),
+        modifier.padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (lesson != null) LessonHead(reciter, lesson, surah?.title) else Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton(choose, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
                 Text(
                     surah?.let { "${it.title.number}. ${it.title.shown()}" }.orEmpty(), Modifier.weight(1f, fill = false),
@@ -260,13 +295,13 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
         }
         var choosing by remember { mutableStateOf(false) }
         var audio by remember { mutableStateOf(false) }
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (lesson == null) Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton({ choosing = true }, Modifier.weight(1f, fill = false).heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) {
                 if (take != null) Text(ayahs(take.ayahs))
                 Text(" ▾", Modifier.clearAndSetSemantics {})
             }
+            TextButton({ reciter.learn(Lesson(surah!!.title.number, take.ayahs.first, take.ayahs.last)) }, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.learn)) }
             TextButton({ audio = true }, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready && surah != null, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.audio)) }
-            TextButton(history, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.history)) }
         }
         if (audio && surah != null) Audio(reciter, surah.title) { audio = false }
         if (choosing && take != null) Range(take, { choosing = false }) { reciter.open(take.surah.title, it); choosing = false }
@@ -278,7 +313,7 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
                     item("share") { Share(reciter, take) }
                 }
                 if (basmala == 1) item("basmala") { Arabic(BASMALA, 24, colors.onBackground, Modifier.fillMaxWidth().padding(bottom = 16.dp)) }
-                items(passages, { "${take.surah.title.number}:${it.first}" }) { ayahs -> Ayahs(ayahs, reciter, take.surah, hidden, shown, listening) { if (reciter.done) asked = it else { reciter.correct(it); corrected = it } } }
+                items(passages, { "${take.surah.title.number}:${it.first}" }) { ayahs -> Ayahs(ayahs, reciter, take.surah, hiding, shown, listening) { if (reciter.done) asked = it else { reciter.correct(it); corrected = it } } }
             }
             item { Credits() }
         }
@@ -294,7 +329,11 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
                 listening && corrected != null -> corrected!!.let { at -> stringResource(if (take!!.toCheck.any { at in it.words }) R.string.now_mistake else R.string.now_right, surah[at]) }
                 listening -> take?.at?.let { stringResource(R.string.listening_at, surah.ayahOf(it), surah.ayahs.size) + "\n" + stringResource(R.string.tap_to_correct) } ?: stringResource(R.string.listening, name)
                 reciter.state == State.Finishing -> stringResource(R.string.checking)
-                hidden -> stringResource(R.string.tap_by_heart, name)
+                passed -> stringResource(R.string.well_recited)
+                lesson != null && reciter.done -> stringResource(R.string.look_and_try)
+                lesson != null -> stringResource(lesson.step.hint)
+                reciter.learned -> stringResource(R.string.lesson_done, name)
+                hiding == Hiding.All -> stringResource(R.string.tap_by_heart, name)
                 else -> stringResource(R.string.tap, name)
             },
             Modifier.padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -302,11 +341,16 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
+        if (lesson != null && reciter.done) TextButton({ if (passed) askForMicrophone.launch(Manifest.permission.RECORD_AUDIO) else reciter.goOn() }, Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(if (passed) R.string.once_more else R.string.go_on_anyway))
+        }
+        val goesOn = passed || lesson?.step == Step.Listen
         Button(
             onClick = {
-                when (reciter.state) {
-                    State.Listening -> reciter.stop()
-                    State.Failed -> reciter.load()
+                when {
+                    reciter.state == State.Listening -> reciter.stop()
+                    reciter.state == State.Failed -> reciter.load()
+                    goesOn -> reciter.goOn()
                     else -> askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
@@ -320,6 +364,7 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
                     when {
                         listening -> R.string.stop
                         reciter.state == State.Failed -> R.string.try_again
+                        goesOn -> R.string.next
                         reciter.done -> R.string.recite_again
                         else -> R.string.start
                     },
@@ -329,6 +374,31 @@ private fun Recitation(reciter: Reciter, take: Take?, choose: () -> Unit, histor
         }
     }
     asked?.let { at -> Correct(reciter, take ?: return@let, at, { asked = null }) { reciter.correct(at); asked = null } }
+}
+
+/** Where the lesson is, in place of the choices that a recitation has. The step to listen has its buttons here. */
+@Composable
+private fun LessonHead(reciter: Reciter, lesson: Lesson, title: Title?) {
+    val colors = MaterialTheme.colorScheme
+    val unit = title?.let { lesson.unit(it) } ?: return
+    val steps = if (lesson.ayah > lesson.from) Step.entries else Step.entries - Step.Join
+    Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("${title.number}. ${title.shown()} · ${ayahs(unit)}", Modifier.weight(1f), color = colors.onBackground, style = MaterialTheme.typography.titleMedium)
+            TextButton({ reciter.open(title, lesson.from..lesson.to) }, Modifier.heightIn(min = 48.dp), enabled = reciter.state == State.Ready) { Text(stringResource(R.string.leave_lesson)) }
+        }
+        LinearProgressIndicator({ (steps.indexOf(lesson.step) + 1) / steps.size.toFloat() }, Modifier.fillMaxWidth(), trackColor = colors.primaryContainer)
+        Text(stringResource(R.string.step_of, steps.indexOf(lesson.step) + 1, steps.size), color = colors.primary, style = MaterialTheme.typography.bodyMedium)
+        if (lesson.step == Step.Listen) for (ayah in unit) Hear(reciter, ayah)
+    }
+}
+
+private val Step.hint get() = when (this) {
+    Step.Listen -> R.string.step_listen
+    Step.Read -> R.string.step_read
+    Step.Half -> R.string.step_half
+    Step.Heart -> R.string.step_heart
+    Step.Join -> R.string.step_join
 }
 
 /** Asks about a word that was tapped in the text: the reader knows better than Rafiqi. */
@@ -433,7 +503,7 @@ private fun Range(take: Take, close: () -> Unit, choose: (IntRange) -> Unit) {
 }
 
 @Composable
-private fun Number(value: String, label: Int, wrong: Boolean, modifier: Modifier, change: (String) -> Unit) = OutlinedTextField(
+internal fun Number(value: String, label: Int, wrong: Boolean, modifier: Modifier, change: (String) -> Unit) = OutlinedTextField(
     value, { typed -> change(typed.mapNotNull { it.digitToIntOrNull() }.joinToString("").take(3)) }, // Arabic keyboards may type other digits
     modifier, label = { Text(stringResource(label)) }, isError = wrong, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
 )
@@ -442,12 +512,15 @@ private fun Number(value: String, label: Int, wrong: Boolean, modifier: Modifier
 @Composable
 internal fun ayahs(run: IntRange) = if (run.first == run.last) stringResource(R.string.ayah, run.first) else stringResource(R.string.ayahs, run.first, run.last)
 
+/** Which words can't be seen until they are recited. */
+private enum class Hiding { None, Half, All }
+
 /**
- * Some ayahs of the surah: words not recited yet are grey, or not there at all when they are [hidden], recited ones are
+ * Some ayahs of the surah: words not recited yet are grey, or not there at all as [hiding] says, recited ones are
  * green, and the ones to check are red. [shown]: the word to keep on the screen. [ask]: a recited word was tapped.
  */
 @Composable
-private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boolean, shown: Int?, listening: Boolean, ask: (Int) -> Unit) {
+private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hiding: Hiding, shown: Int?, listening: Boolean, ask: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val words = surah.first(ayahs.first) until surah.first(ayahs.last) + surah.ayahs[ayahs.last - 1].size
     val part by remember(surah, words) { derivedStateOf(structuralEqualityPolicy()) { reciter.take?.within(words) } } // drawn again only when something changes here
@@ -455,7 +528,7 @@ private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boole
     fun color(at: Int) = when {
         take.toCheck.any { at in it.words } -> colors.error
         take.judged.any { at in it } -> colors.primary
-        hidden -> Color.Transparent
+        hiding == Hiding.All || hiding == Hiding.Half && at % 2 == 1 -> Color.Transparent
         else -> colors.onSurfaceVariant
     }
     val places = HashMap<Int, IntRange>()
@@ -495,7 +568,7 @@ private fun Ayahs(ayahs: IntRange, reciter: Reciter, surah: Surah, hidden: Boole
             .then(if (reciter.done) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { tapped(it) } })
             .drawBehind { layout?.let { for ((run, color) in patches) patch(it, run.map { w -> places.getValue(w) }, color) } }
             // a screen reader doesn't give the hidden words away either
-            .then(if (hidden) Modifier.clearAndSetSemantics { this.text = AnnotatedString(words.filter { color(it) != Color.Transparent }.joinToString(" ") { surah[it] }) } else Modifier),
+            .then(if (hiding != Hiding.None) Modifier.clearAndSetSemantics { this.text = AnnotatedString(words.filter { color(it) != Color.Transparent }.joinToString(" ") { surah[it] }) } else Modifier),
         inlineContent = ayahs.associate { "$it" to ayahNumber(it) },
         onTextLayout = { layout = it },
         style = TextStyle(fontFamily = Quran, fontSize = 30.sp, lineHeight = 64.sp, textAlign = TextAlign.Center, textDirection = TextDirection.Rtl),
@@ -571,6 +644,9 @@ private fun Share(reciter: Reciter, take: Take) {
             Text(stringResource(R.string.share), color = colors.onBackground)
         }
         Text(stringResource(R.string.share_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (reciter.byHeart && take.perfect && take.ayahs == 1..take.surah.ayahs.size) Button({ context.shareCard(take.surah.title) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+            Text(stringResource(R.string.share_card))
+        }
     }
 }
 

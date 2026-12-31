@@ -22,6 +22,8 @@ data class Take(
 
     /** From the first word recited to the last. */
     val span = if (judged.isEmpty()) null else judged.first().first..judged.last().last
+    /** Every chosen word was heard, and nothing is left to check. */
+    val perfect = toCheck.isEmpty() && span == surah.first(ayahs.first)..surah.last(ayahs.last)
     val heard = judged.sumOf { it.count() } - toCheck.filter { it.kind == "left_out" }.sumOf { it.words.count() }
 
     /** What there is to show of it on [words]. */

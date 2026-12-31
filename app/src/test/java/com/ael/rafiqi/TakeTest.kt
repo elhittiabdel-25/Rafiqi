@@ -102,11 +102,11 @@ class TakeTest {
 
     @Test fun `the history comes back as it was written, with the corrections`() {
         val take = Take(duha) + check("[[0,12]]", leftOut(5), leftOut(6), """{"at":9,"kind":"vowel","heard":""}""")
-        val past = listOf(take.correct(5).past(2000)!!, take.past(1000)!!)
+        val past = listOf(take.correct(5).past(2000, false)!!, take.past(1000, false)!!)
         assertEquals(past, readHistory(past.joinToString("\n") { it.json() }))
         assertEquals(listOf(Missed(9, 4, duha[9])), past[0].missed)
         assertEquals(1..4, past[1].ayahs)
-        assertEquals(null, Take(duha).past(1))
+        assertEquals(null, Take(duha).past(1, false))
         assertEquals(emptyList<Past>(), readHistory(""))
     }
 
