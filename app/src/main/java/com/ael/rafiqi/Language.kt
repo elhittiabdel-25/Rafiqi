@@ -1,8 +1,8 @@
 package com.ael.rafiqi
 
-import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.FilterChip
@@ -31,12 +31,13 @@ fun Context.inLanguage(): Context = createConfigurationContext(
 @Composable
 internal fun Languages() {
     val context = LocalContext.current
+    val activity = LocalActivity.current // a dialog has a context of its own
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (language in Language.entries) FilterChip(
             language == context.language(),
             {
                 context.settings().edit().putString("language", language.code).apply()
-                (context as Activity).recreate()
+                activity?.recreate()
             },
             { Text(language.label) },
         )
