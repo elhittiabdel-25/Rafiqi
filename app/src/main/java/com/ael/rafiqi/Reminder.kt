@@ -65,7 +65,7 @@ object Reminder {
 /** Without an action it is the reminder's own alarm; otherwise the phone started again, or its clock or the app changed. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == null && Reminder.time(context) != null) Reminder.show(context)
+        if (intent.action == null && Reminder.time(context) != null) Reminder.show(context.inLanguage())
         Reminder.schedule(context)
     }
 }

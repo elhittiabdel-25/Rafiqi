@@ -226,7 +226,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fail(e: Exception) {
-        problem = getApplication<Application>().getString(R.string.not_ready, e.message)
+        problem = getApplication<Application>().inLanguage().getString(R.string.not_ready, e.message)
         state = State.Failed
     }
 
@@ -296,10 +296,10 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         // VOICE_RECOGNITION: the sound as it is, without noise suppression. The buffer holds 10 s for a phone that falls behind.
         val microphone = try {
             AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION).setAudioFormat(format).setBufferSizeInBytes(20 * RATE).build()
-        } catch (_: UnsupportedOperationException) { throw IOException(getApplication<Application>().getString(R.string.microphone_busy)) }
+        } catch (_: UnsupportedOperationException) { throw IOException(getApplication<Application>().inLanguage().getString(R.string.microphone_busy)) }
         try {
             microphone.startRecording()
-            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException(getApplication<Application>().getString(R.string.microphone_busy))
+            if (microphone.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException(getApplication<Application>().inLanguage().getString(R.string.microphone_busy))
             begin()
             val samples = ShortArray(10 * RATE)
             do {
@@ -308,7 +308,7 @@ class Reciter(app: Application) : AndroidViewModel(app) {
                     val n = microphone.read(samples, 0, RATE / 10) // waits for 100 ms of sound...
                     if (n <= 0) n else n + maxOf(0, microphone.read(samples, n, samples.size - n, AudioRecord.READ_NON_BLOCKING)) // ...then takes all there is
                 }
-                if (count <= 0) throw IOException(getApplication<Application>().getString(R.string.microphone_busy))
+                if (count <= 0) throw IOException(getApplication<Application>().inLanguage().getString(R.string.microphone_busy))
                 hear(session, sound, samples.copyOf(count))
             } while (!last)
         } finally {

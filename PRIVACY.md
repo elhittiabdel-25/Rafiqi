@@ -22,7 +22,7 @@ Effective 31 December 2026 · Android app `com.ael.rafiqi` · Developer: elh24
 ## What else stays on your phone
 
 - Your history: for each of the last 5,000 recitations, the date, the ayahs, how many words were heard, which ones were marked, and whether the words were hidden. Today's reviews, My Quran and your days in a row are worked out from it on the phone. "Clear the history" deletes it.
-- A few settings: the surah and ayahs you opened last, whether the words are hidden, the lesson you are in, your daily goal and the time of your reminder, whether you saw the guide, and whether you agreed to use the internet for hearing an ayah.
+- A few settings: the surah and ayahs you opened last, whether the words are hidden, your language, the lesson you are in, your daily goal and the time of your reminder, whether you saw the guide, and whether you agreed to use the internet for hearing an ayah.
 
 Uninstalling the app deletes all of it. It is not backed up to your Google account.
 

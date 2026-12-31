@@ -52,6 +52,7 @@ internal fun Today(reciter: Reciter, modifier: Modifier, recite: () -> Unit, cho
     val done = remember(history, today) { history.ayahsOn(today) }
     val streak = remember(history, today) { history.streak(today) }
     var setting by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     val row = Modifier.widthIn(max = 560.dp).fillMaxWidth()
     LazyColumn(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         item {
@@ -89,10 +90,15 @@ internal fun Today(reciter: Reciter, modifier: Modifier, recite: () -> Unit, cho
             Column(row.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 TextButton({ setting = true }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.goal_and_reminder)) }
                 TextButton({ reciter.guide = Guide.Welcome }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.how_it_works)) }
+                TextButton({ choosing = true }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text(LANGUAGE) }
             }
         }
     }
     if (setting) Goal(reciter) { setting = false }
+    if (choosing) AlertDialog(
+        { choosing = false }, confirmButton = { TextButton({ choosing = false }) { Text(stringResource(R.string.close)) } },
+        title = { Text(LANGUAGE) }, text = { Languages() },
+    )
 }
 
 @Composable
@@ -156,3 +162,4 @@ private fun Goal(reciter: Reciter, close: () -> Unit) {
 }
 
 private const val DEFAULT = 7 * 60 + 30
+private const val LANGUAGE = "اللغة · Language" // in both, for those who can't read the one they are in

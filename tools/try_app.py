@@ -83,8 +83,13 @@ def home():
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity")
 
 
+def speak(language):
+    adb("shell", "am", "force-stop", APP); adb("shell", "run-as", APP, "sed", "-i", "'s/\\(language.>\\)[a-z]*/\\1" + language + "/'", "shared_prefs/settings.xml")
+
+
 # the guide of a new user, then the first page
-home(); check("a new user is welcomed", bool(wait_for("Welcome to Rafiqi", 90)))
+home(); check("a new user is welcomed in Arabic, on a phone in English", bool(wait_for("أهلًا بك في رفيقي", 90))); shot("welcome_ar")
+tap("English"); check("another language is one tap away", bool(wait_for("Welcome to Rafiqi", 20)))
 for i in range(6): time.sleep(1); shot(f"guide_{i}"); tap("Begin" if i == 5 else "Next")
 check("the guide leads to today's page", bool(wait_for("Choose a surah to learn", 90))); shot("today_new")
 home(); check("the guide is shown once", bool(wait_for("Choose a surah to learn", 90)))
@@ -243,15 +248,18 @@ adb("install", "-g", "-r", "app/build/outputs/apk/trial/app-trial.apk"); adb("sh
 home(); check("after an update, the guide shows what is new", bool(wait_for("New in Rafiqi", 60))); shot("whats_new"); tap("Skip"); wait_for("Choose a surah to learn", 90)
 
 # the other languages, with ayah 7 skipped again each time, so that it is a passage to practise by then
-adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en"); home(); tap("Recite"); wait_for("Tap the button", 60)
+speak("en"); home(); tap("Recite"); wait_for("Tap the button", 60)
 for language, word in (("fr", "Cacher les mots"), ("ar", "إخفاء الكلمات")):
-    adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", language)
+    speak(language)
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "clip", "skipped.wav")
     check(f"the app speaks {language}", bool(wait_for(word, 60))); wait_for({"fr": "37 mots entendus sur 40", "ar": "37 من 40"}[language], 120); time.sleep(1); shot(f"{language}_result")
     now = screen(); check(f"only 0-9 in {language}", not re.search("[٠-٩۰-۹]", " ".join(re.findall(r'text="([^"]*)"', now))))
     adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-n", f"{APP}/.MainActivity"); time.sleep(12)
     shot(f"{language}_today"); tap({"fr": "Mon Coran", "ar": "حفظي"}[language]); time.sleep(3); shot(f"{language}_my_quran"); tap({"fr": "Historique", "ar": "السجل"}[language]); time.sleep(3); language == "ar" and check("ayah 7, skipped twice by now, is to be practised", bool(wait_for("كلمات تحتاج إلى مراجعة", 10))); shot(f"{language}_history")
-adb("shell", "cmd", "locale", "set-app-locales", APP, "--locales", "en")
+tap("اليوم"); time.sleep(2)
+for _ in range(3): adb("shell", "input", "swipe", "500", "1500", "500", "600", "200")
+time.sleep(1); tap("اللغة · Language"); time.sleep(2); shot("ar_languages"); tap("English"); check("the language can be changed on today's page", bool(wait_for('text="My Quran"', 20)))
+speak("en")
 home(); tap("Recite"); wait_for("Tap the button", 60)
 
 # the microphone itself: an emulator only hears silence, so this checks that it opens and, above all, closes

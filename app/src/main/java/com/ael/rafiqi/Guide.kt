@@ -65,6 +65,7 @@ internal fun GuidePage(guide: Guide, close: () -> Unit) {
             Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
             Box(Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(RoundedCornerShape(24.dp)).background(colors.primaryContainer.copy(alpha = .5f)).padding(20.dp).clearAndSetSemantics {}, Alignment.Center) { Picture(lead) }
+            if (guide == Guide.Welcome && at == 0) Languages()
             Text(stringResource(lead.title), color = colors.onBackground, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(stringResource(lead.text), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         }

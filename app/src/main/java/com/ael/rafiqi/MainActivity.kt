@@ -123,8 +123,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val reciter: Reciter by viewModels()
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.inLanguage())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.decorView.layoutDirection = resources.configuration.layoutDirection // the phone's own may be the other one
         enableEdgeToEdge()
         // tools/try_app.py recites to a debug build with a recording: --es clip <file in the app's own folder>, --ez lesson true for the lesson
         val clip = intent.getStringExtra("clip")?.takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
