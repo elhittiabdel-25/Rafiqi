@@ -37,7 +37,7 @@ jobs:
           V=1.2.${{ github.run_number }}
           mv app/build/outputs/apk/release/app-release.apk Rafiqi-$V.apk
           mv app/build/outputs/bundle/release/app-release.aab Rafiqi-$V.aab
-          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Test version. Download a surah read by Al-Husary once, and hear it without internet." --target ${{ github.sha }}
+          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Test version. What to review today, a map of the surahs known by heart, step-by-step lessons, a daily goal with a reminder, cards to share, and a guide." --target ${{ github.sha }}
       # PLAY_SERVICE_ACCOUNT_JSON: the key of the Play Console service account that may release this app
       - name: Google Play
         if: inputs.play

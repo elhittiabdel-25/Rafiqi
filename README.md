@@ -9,6 +9,11 @@ Listening runs on the phone, without internet, and a recitation leaves the phone
 - It follows you through the surah you chose. Words you recited turn green, and the ones to check turn red.
 - **Hide words** leaves the page blank. Each word shows about a second after you say it: green if it was right, red if it was wrong or left out. The whole text comes back when you stop.
 - You can recite a whole surah or some ayahs of it, such as 142 to 150 of Al-Baqarah.
+- **Today** is the first page: the ayahs due for review by heart, about 5 minutes of them, the lesson you are in, the words to practise, and a small goal. An ayah recited well with its words hidden comes back after 1, 3, 7, then 30 days; after a mistake, the next day.
+- **My Quran** shows the 114 surahs, each filled as far as you know it by heart, and paler when its review is late.
+- **Learn** takes new ayahs one at a time: hear it, read it, with every other word hidden, by heart, then together with those before it.
+- An optional reminder a day, made by the phone. One day of rest a week does not break the days in a row.
+- A surah recited by heart without a mistake can be shared as a picture, and the words to practise as a text for a teacher.
 - **History** lists your recitations, and the words that were marked in at least 2 of the last 5 times you recited them.
 - **Hear ayah** plays it as Mahmoud Khalil Al-Husary reads it, from the [Islamic Network](https://alquran.cloud) (free for personal and educational use; the recitations belong to their reciters).
 - **Audio** keeps his recitation of a surah on the phone, to hear it without internet. The size is shown first.
@@ -63,6 +68,9 @@ The screen follows about half a second behind the voice; the model needs to hear
 | `Reciter.kt` | loads the engine, records the microphone, hands the sound over |
 | `Take.kt` | turns the engine's events into words heard and words to check |
 | `History.kt`, `HistoryPage.kt` | past recitations and the words to practise |
+| `Plan.kt` | what to review today, days in a row, the steps of a lesson; worked out from the history alone |
+| `TodayPage.kt`, `QuranPage.kt`, `Guide.kt` | the first page, the map of the surahs, the guide for new users and after a big update |
+| `Reminder.kt`, `Card.kt` | the daily notification, the picture to share |
 | `Listen.kt` | fetches and plays a reciter's ayah, the only use of the internet |
 | `MainActivity.kt` | the screen; its texts are in `res/values`, `values-fr` and `values-ar` |
 | `assets/tilawa/tilawa-embedded.js` | the listening engine's script; Rafiqi's own check for mistakes is at the end |
