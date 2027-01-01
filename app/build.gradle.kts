@@ -21,7 +21,7 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = "1.2.$buildNumber"
-        resValue("string", "voices", "") // where recitations are sent (voices/worker.js); while it is empty the app has no button for it
+        resValue("string", "voices", "https://rafiqi-voices.abdelhit24.workers.dev") // where recitations are sent (voices/worker.js); empty, the app has no button for it
     }
     signingConfigs {
         if (signingKey != null) create("release") {
