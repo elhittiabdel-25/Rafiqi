@@ -37,7 +37,7 @@ jobs:
           java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/phone.apks --device-spec=/tmp/phone.json
           unzip -q /tmp/phone.apks -d /tmp/phone; ls /tmp/phone/splits
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
-          for f in /tmp/phone/splits/*.apk; do "$AAPT" dump resources "$f"; done > /tmp/texts.txt
+          "$AAPT" dump resources /tmp/phone/splits/base-master.apk > /tmp/texts.txt
           for text in "أهلًا بك في رفيقي" "Bienvenue dans Rafiqi" "Welcome to Rafiqi"; do grep -F "$text" /tmp/texts.txt || { echo "missing: $text"; exit 1; }; done
       - name: Release
         env:
