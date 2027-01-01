@@ -44,7 +44,7 @@
     <string name="slowest">Réaction la plus lente sur ce téléphone : %1$s s</string>
     <string name="share">Partager cette récitation</string>
     <string name="share_note">Votre enregistrement, avec une note de ce que Rafiqi a marqué et de ce que vous avez corrigé.</string>
-    <string name="credits_reading">Rafiqi vérifie la lecture de Hafs d\'après Asim. Dans une autre lecture, comme Warsh, des mots justes peuvent passer au rouge. Votre voix reste sur ce téléphone, sauf si vous la partagez.</string>
+    <string name="credits_reading">Rafiqi vérifie la lecture de Hafs d\'après Asim. Dans une autre lecture, comme Warsh, des mots justes peuvent passer au rouge. Votre voix reste sur ce téléphone, sauf si vous la partagez ou l\'envoyez.</string>
     <string name="privacy">Confidentialité</string>
     <string name="quran_text">Texte du Coran</string>
     <string name="engine">Écoute</string>
@@ -137,7 +137,7 @@
     <string name="skip">Passer</string>
     <string name="begin">Commencer</string>
     <string name="guide_recite">Récitez, Rafiqi vous suit</string>
-    <string name="guide_recite_text">Touchez Commencer et récitez. Un mot devient vert quand vous l\'avez dit, et rouge si quelque chose semble faux. C\'est votre téléphone qui écoute : votre voix n\'est envoyée nulle part.</string>
+    <string name="guide_recite_text">Touchez Commencer et récitez. Un mot devient vert quand vous l\'avez dit, et rouge si quelque chose semble faux. C\'est votre téléphone qui écoute : votre voix n\'est envoyée nulle part sans votre demande.</string>
     <string name="guide_correct">Vous avez le dernier mot</string>
     <string name="guide_correct_text">Rafiqi peut se tromper. Touchez un mot rouge si vous l\'avez bien dit, ou un mot vert si vous vous êtes trompé, même pendant la récitation.</string>
     <string name="guide_today">Sachez quoi réciter aujourd\'hui</string>
@@ -149,4 +149,17 @@
     <string name="guide_goal">Un peu chaque jour</string>
     <string name="guide_goal_text">Choisissez un petit objectif, et un rappel si vous voulez, par exemple après Fajr. Vous avez un jour de repos par semaine.</string>
     <string name="other_surahs">Autres sourates</string>
+    <string name="improve">Aider à améliorer Rafiqi</string>
+    <string name="improve_note">Envoie cette récitation au développeur. Corrigez d\'abord les mots que Rafiqi a mal jugés.</string>
+    <string name="improve_sending">Envoi…</string>
+    <string name="improve_sent">Envoyé. Merci !</string>
+    <string name="improve_agree">Accepter et envoyer</string>
+    <string name="improve_adult">J\'ai 18 ans ou plus, et c\'est ma propre voix.</string>
+    <string name="improve_text">Votre enregistrement est envoyé au développeur de Rafiqi, avec ce que Rafiqi a marqué et ce que vous avez corrigé. Il sert à entraîner l\'écoute de Rafiqi et à la tester. Quelqu\'un peut l\'écouter.\n\n• Vous ne donnez aucun nom, mais une voix peut être reconnue.\n• Il est gardé dans l\'Union européenne, deux ans au plus. L\'entraînement utilise une copie privée chez Kaggle, un service de Google, qui peut se trouver hors de l\'Union. Il n\'est jamais publié ni vendu.\n• Rien n\'est envoyé tout seul, seulement les récitations pour lesquelles vous touchez ce bouton. Des données mobiles peuvent être utilisées.\n• Vous pouvez supprimer tout ce que vous avez envoyé en bas de la page du jour. Ce que Rafiqi a déjà appris reste.</string>
+    <string name="improve_failed">Cela n\'a pas marché. Vérifiez internet et réessayez.</string>
+    <string name="improve_refused">Ce n\'est pas possible pour le moment. Réessayez plus tard.</string>
+    <string name="sent_title">Mes récitations envoyées</string>
+    <string name="sent_text">Vous pouvez supprimer tout ce que vous avez envoyé depuis ce téléphone. Avant de désinstaller Rafiqi, supprimez-le ici ou gardez ce code : il permet de demander la suppression à Reiman.app@gmail.com.</string>
+    <string name="sent_delete">Tout supprimer</string>
+    <string name="sent_deleted">Tout ce que vous avez envoyé a été supprimé.</string>
 </resources>

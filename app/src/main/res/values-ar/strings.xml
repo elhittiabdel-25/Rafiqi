@@ -44,7 +44,7 @@
     <string name="slowest">أبطأ استجابة على هذا الهاتف: %1$s ث</string>
     <string name="share">شارك هذه التلاوة</string>
     <string name="share_note">تسجيلك، ومعه ملاحظة بما علّمه رفيقي وما صحّحتَه.</string>
-    <string name="credits_reading">يراجع رفيقي رواية حفص عن عاصم. وفي رواية أخرى، مثل ورش، قد تظهر كلمات صحيحة باللون الأحمر. يبقى صوتك على هذا الهاتف ما لم تشاركه.</string>
+    <string name="credits_reading">يراجع رفيقي رواية حفص عن عاصم. وفي رواية أخرى، مثل ورش، قد تظهر كلمات صحيحة باللون الأحمر. يبقى صوتك على هذا الهاتف ما لم تشاركه أو ترسله.</string>
     <string name="privacy">سياسة الخصوصية</string>
     <string name="quran_text">نص القرآن الكريم</string>
     <string name="engine">محرك الاستماع</string>
@@ -137,7 +137,7 @@
     <string name="skip">تخطَّ</string>
     <string name="begin">ابدأ</string>
     <string name="guide_recite">اقرأ ورفيقي يتابعك</string>
-    <string name="guide_recite_text">اضغط «ابدأ» واقرأ. تصبح الكلمة خضراء بعد قراءتها، وحمراء إن بدا فيها خطأ. هاتفك هو الذي يستمع، ولا يُرسَل صوتك إلى أي جهة.</string>
+    <string name="guide_recite_text">اضغط «ابدأ» واقرأ. تصبح الكلمة خضراء بعد قراءتها، وحمراء إن بدا فيها خطأ. هاتفك هو الذي يستمع، ولا يُرسَل صوتك إلى أي جهة إلا إذا طلبت ذلك.</string>
     <string name="guide_correct">الكلمة الأخيرة لك</string>
     <string name="guide_correct_text">قد يخطئ رفيقي. اضغط على الكلمة الحمراء إن كنت قرأتها صحيحة، أو على الخضراء إن أخطأت فيها، ولو أثناء القراءة.</string>
     <string name="guide_today">اعرف ماذا تقرأ اليوم</string>
@@ -149,4 +149,17 @@
     <string name="guide_goal">قليل دائم</string>
     <string name="guide_goal_text">اختر هدفًا صغيرًا، وتذكيرًا إن شئت، بعد الفجر مثلًا. ولك يوم راحة في الأسبوع.</string>
     <string name="other_surahs">بقية السور</string>
+    <string name="improve">ساعد في تحسين رفيقي</string>
+    <string name="improve_note">يرسل هذه التلاوة إلى مطوّر التطبيق. صحّح أولًا الكلمات التي أخطأ رفيقي في الحكم عليها.</string>
+    <string name="improve_sending">جارٍ الإرسال…</string>
+    <string name="improve_sent">تم الإرسال. جزاك الله خيرًا!</string>
+    <string name="improve_agree">أوافق وأرسل</string>
+    <string name="improve_adult">عمري 18 سنة أو أكثر، وهذا صوتي أنا.</string>
+    <string name="improve_text">يُرسَل تسجيلك إلى مطوّر رفيقي، ومعه ما علّمه رفيقي وما صحّحتَه. ويُستعمل لتدريب رفيقي على الاستماع ولاختباره، وقد يستمع إليه شخص.\n\n• لا تعطي أي اسم، لكن الصوت قد يُعرَف صاحبه.\n• يُحفظ في الاتحاد الأوروبي سنتين على الأكثر. ويجري التدريب على نسخة خاصة في Kaggle، وهي خدمة من Google قد تكون خارج الاتحاد. ولا يُنشر ولا يُباع أبدًا.\n• لا يُرسَل شيء تلقائيًا، بل التلاوات التي تضغط لها هذا الزر فقط. وقد تُستعمل بيانات الهاتف.\n• يمكنك حذف كل ما أرسلته من أسفل صفحة «اليوم». أما ما تعلّمه رفيقي قبل ذلك فيبقى.</string>
+    <string name="improve_failed">لم تنجح العملية. تحقق من الإنترنت وحاول مرة أخرى.</string>
+    <string name="improve_refused">هذا غير ممكن الآن. حاول لاحقًا.</string>
+    <string name="sent_title">التلاوات التي أرسلتُها</string>
+    <string name="sent_text">يمكنك حذف كل ما أرسلته من هذا الهاتف. وقبل إزالة رفيقي، احذفه من هنا أو احتفظ بهذا الرمز، فبه يمكنك طلب الحذف على Reiman.app@gmail.com.</string>
+    <string name="sent_delete">احذف الكل</string>
+    <string name="sent_deleted">تم حذف كل ما أرسلته.</string>
 </resources>

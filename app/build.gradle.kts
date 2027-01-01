@@ -21,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = "1.2.$buildNumber"
+        resValue("string", "voices", "") // where recitations are sent (voices/worker.js); while it is empty the app has no button for it
     }
     signingConfigs {
         if (signingKey != null) create("release") {
@@ -43,6 +44,7 @@ android {
         create("trial") {
             initWith(getByName("release"))
             isDebuggable = true
+            resValue("string", "voices", "http://10.0.2.2:8080") // voices/local.mjs, on the computer that runs the emulator
             ndk { abiFilters.clear(); abiFilters += "x86_64" }
         }
     }

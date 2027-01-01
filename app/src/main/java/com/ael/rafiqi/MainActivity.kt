@@ -429,7 +429,7 @@ private fun Correct(reciter: Reciter, take: Take, at: Int, close: () -> Unit, co
     )
 }
 
-/** Plays an ayah as a reciter reads it. It is the one thing here that needs the internet, so the user is told and asked first. */
+/** Plays an ayah as a reciter reads it. It needs the internet, so the user is told and asked first. */
 @Composable
 private fun Hear(reciter: Reciter, ayah: Int) {
     val listen = reciter.listen
@@ -649,15 +649,18 @@ private fun Share(reciter: Reciter, take: Take) {
             Text(stringResource(R.string.share), color = colors.onBackground)
         }
         Text(stringResource(R.string.share_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (reciter.improve.open && take.span != null) SendToImprove(reciter.improve, reciter.recording, take.report(context.version()))
         if (reciter.byHeart && take.perfect && take.ayahs == 1..take.surah.ayahs.size) Button({ context.shareCard(take.surah.title) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
             Text(stringResource(R.string.share_card))
         }
     }
 }
 
+private fun Context.version() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
 private fun Context.share(recording: File, take: Take) {
     val note = File(recording.parentFile, "${recording.nameWithoutExtension}.txt")
-    note.writeText(take.report(packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()))
+    note.writeText(take.report(version()))
     startActivity(
         Intent.createChooser(
             Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -690,7 +693,7 @@ private fun Credits() {
         stringResource(R.string.credits_reading).let { reading ->
             buildAnnotatedString {
                 append("$reading ")
-                withLink(LinkAnnotation.Url("https://github.com/elhittiabdel-25/Rafiqi/blob/main/PRIVACY.md", link)) { append(privacy) }
+                withLink(LinkAnnotation.Url(PRIVACY, link)) { append(privacy) }
                 for ((what, name, page) in sources) {
                     append(". $what: ")
                     withLink(LinkAnnotation.Url(page, link)) { append(name) }

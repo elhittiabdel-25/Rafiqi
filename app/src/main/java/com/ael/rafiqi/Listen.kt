@@ -22,8 +22,8 @@ import kotlinx.coroutines.withContext
 data class Download(val title: Title, val done: Int, val failed: Boolean = false)
 
 /**
- * Plays one ayah at a time, read by Mahmoud Khalil Al-Husary (Hafs), from the Islamic Network's free audio service. This is the
- * only thing in the app that uses the internet. An ayah that was heard stays in [cache], which the phone may empty, as the service
+ * Plays one ayah at a time, read by Mahmoud Khalil Al-Husary (Hafs), from the Islamic Network's free audio service. This and
+ * Improve.kt are all that uses the internet in the app. An ayah that was heard stays in [cache], which the phone may empty, as the service
  * asks. The surahs the user downloads stay in [kept].
  */
 class Listen(private val scope: CoroutineScope, private val cache: File, private val kept: File) {

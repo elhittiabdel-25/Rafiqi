@@ -2,7 +2,7 @@
 
 Listens to you recite the Quran and marks the words to check again. All 114 surahs, Hafs. This is a test version: it can miss mistakes and raise false alarms, and it does not replace a teacher.
 
-Listening runs on the phone, without internet, and a recitation leaves the phone only when you share it. The internet is used for one thing: to play a reciter's ayah when you ask to hear one. The app says so before the first time.
+Listening runs on the phone, without internet, and a recitation leaves the phone only when you share it. The internet is used for two things, and the app says so before the first time: to play a reciter's ayah when you ask to hear one, and to send a recitation that helps improve Rafiqi, when you choose to.
 
 ## What it does
 
@@ -71,7 +71,9 @@ The screen follows about half a second behind the voice; the model needs to hear
 | `Plan.kt` | what to review today, days in a row, the steps of a lesson; worked out from the history alone |
 | `TodayPage.kt`, `QuranPage.kt`, `Guide.kt` | the first page, the map of the surahs, the guide for new users and after a big update |
 | `Reminder.kt`, `Card.kt` | the daily notification, the picture to share |
-| `Listen.kt` | fetches and plays a reciter's ayah, the only use of the internet |
+| `Listen.kt` | fetches and plays a reciter's ayah |
+| `Improve.kt` | sends a recitation to train and test the listening, when the user agrees and taps the button |
+| `voices/` | the program at Cloudflare that receives them. Before each training, copy the storage again and delete older copies, so that what users deleted is gone; keep some voices for tests only |
 | `MainActivity.kt` | the screen; its texts are in `res/values`, `values-fr` and `values-ar` |
 | `assets/tilawa/tilawa-embedded.js` | the listening engine's script; Rafiqi's own check for mistakes is at the end |
 

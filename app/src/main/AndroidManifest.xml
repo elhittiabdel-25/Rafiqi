@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- only to fetch a reciter's ayah when the user asks to hear one (Listen.kt); the engine is inside the app and needs no network -->
+    <!-- only to fetch a reciter's ayah (Listen.kt) or to send a recitation (Improve.kt), when the user asks for it; the engine is inside the app and needs no network -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- the daily reminder, which is off until the user sets it (Reminder.kt) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -109,6 +109,8 @@ class Reciter(app: Application) : AndroidViewModel(app) {
         set(yes) { online = yes; settings.edit().putBoolean("online", yes).apply() }
     val listen = Listen(viewModelScope, File(app.cacheDir, "ayahs"), File(app.filesDir, "ayahs"))
 
+    val improve = Improve(viewModelScope, settings, app.getString(R.string.voices))
+
     private val historyFile = historyFile(app)
     private val oneByOne = Dispatchers.IO.limitedParallelism(1) // so that an older history is never written over a newer one
 

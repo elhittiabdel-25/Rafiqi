@@ -1,5 +1,5 @@
 """Recites to the app on a running emulator, checks what it shows and takes screenshots (.github/workflows/try.yml)."""
-import html, json, os, re, subprocess, sys, time, urllib.request, zipfile
+import glob, html, json, os, re, subprocess, sys, time, urllib.request, zipfile
 
 APP = "com.ael.rafiqi"
 # Maher Al-Muaiqly's recitation, one file per ayah, from EveryAyah's mirror. Used here only, never shipped.
@@ -110,6 +110,14 @@ tap("Share this recitation"); time.sleep(4); shot("share")
 check("the recording can be shared", b"ChooserActivity" in adb("shell", "dumpsys", "activity", "activities"))
 adb("shell", "input", "keyevent", "BACK")
 time.sleep(2); tap("I said it right"); check("an alert can be taken back", bool(wait_for("Nothing to check", 10)))
+
+# the recitation is sent to voices/worker.js, run on this computer, after the user has agreed
+server = subprocess.Popen(["node", "voices/local.mjs", "received"])
+tap("Help improve Rafiqi"); time.sleep(2); shot("improve"); tap("Agree and send"); time.sleep(3); check("nothing is sent before the box is ticked", not glob.glob("received/*"))
+tap("I am 18 or older, and this is my own voice."); time.sleep(1); tap("Agree and send"); check("a recitation is sent", bool(wait_for("Sent. Thank you!", 40))); shot("improve_sent")
+sound, note = ([open(f, "rb").read() for f in glob.glob(f"received/*.{kind}")] for kind in ("wav", "txt"))
+check("what arrives is the recording", len(sound) == 1 and len(sound[0]) > 500_000 and sound[0] == adb("exec-out", "run-as", APP, "sh", "-c", "'cat cache/shared/*.wav'"))
+print(note and note[0].decode()); check("the correction goes with it", len(note) == 1 and re.search(r"but said right:\n93:9:\d", note[0].decode()))
 first = next(a["w"][0] for a in json.load(open("app/src/main/assets/engine/reference.json", encoding="utf8"))["ayahs"] if a["s"] == 93)
 text = re.search(rf'text="{first}[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
 if text: adb("shell", "input", "tap", str((int(text[1]) + int(text[3])) // 2 + 20), str(int(text[2]) + 90))  # a word in the middle of the first line
@@ -117,6 +125,9 @@ else: print("no text to tap:", re.findall(r'text="([^"]+)"', screen()))
 time.sleep(2); shot("tapped")
 check("a word in the text can be tapped", bool(wait_for("I made a mistake here", 10))); shot("correct"); tap("I made a mistake here")
 check("a missed mistake can be marked", bool(wait_for("Marked by you", 10))); shot("corrected")
+server.kill(); server.wait(); tap("Help improve Rafiqi"); check("without the server it says that it failed", bool(wait_for("It didn't work", 40))); shot("improve_failed")
+server = subprocess.Popen(["node", "voices/local.mjs", "received"]); time.sleep(2); tap("Help improve Rafiqi"); check("another correction can be sent", bool(wait_for("Sent. Thank you!", 40)))
+check("it replaces the first one", len(glob.glob("received/*")) == 2 and "missed:\n93:" in open(glob.glob("received/*.txt")[0], encoding="utf8").read())
 
 # at night, and on a screen too small for the whole surah: the line being read has to stay in view (see the screenshots)
 adb("shell", "cmd", "uimode", "night", "yes"); adb("shell", "wm", "density", "560")
@@ -273,6 +284,11 @@ tap("Stop"); check("silence: no words heard", bool(wait_for("No words heard", 30
 check("Stop closes the microphone", not recording())
 tap("Recite again"); adb("shell", "input", "keyevent", "HOME"); time.sleep(8)
 check("leaving the app closes the microphone", not recording())
+
+home(); time.sleep(3)
+for _ in range(3): adb("shell", "input", "swipe", "500", "1500", "500", "600", "200")
+tap("Recitations I sent"); time.sleep(2); shot("sent"); tap("Delete all"); check("everything sent can be deleted", bool(wait_for("Everything you sent was deleted", 20)) and not glob.glob("received/*")); shot("sent_deleted")
+server.kill()
 
 log = adb("logcat", "-d").decode("utf8", "ignore")
 open("screens/log.txt", "w").write("\n".join(l for l in log.splitlines() if APP in l or "AndroidRuntime" in l))

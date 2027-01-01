@@ -1,0 +1,22 @@
+name: Set up the place that receives recitations
+# Puts voices/ on Cloudflare. Started by hand, once the secrets CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are in the
+# repository's settings. This log is public: nothing here may list or show a recitation.
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: voices } }
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: false
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test worker.test.mjs
+      - run: npm install --no-save wrangler@4.177.0
+      - name: The private storage, in the European Union, emptied of what is older than two years
+        run: |
+          npx wrangler r2 bucket info rafiqi-voices -J eu > /dev/null 2>&1 || npx wrangler r2 bucket create rafiqi-voices -J eu
+          npx wrangler r2 bucket lifecycle set rafiqi-voices --file lifecycle.json -J eu -y
+      - run: npx wrangler deploy

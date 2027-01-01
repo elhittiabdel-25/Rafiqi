@@ -44,7 +44,7 @@
     <string name="slowest">Slowest reaction on this phone: %1$s s</string>
     <string name="share">Share this recitation</string>
     <string name="share_note">Your recording, with a note of what Rafiqi marked and what you corrected.</string>
-    <string name="credits_reading">Rafiqi checks the reading of Hafs from Asim. In another reading, such as Warsh, right words can turn red. Your voice stays on this phone unless you share it.</string>
+    <string name="credits_reading">Rafiqi checks the reading of Hafs from Asim. In another reading, such as Warsh, right words can turn red. Your voice stays on this phone unless you share or send it.</string>
     <string name="privacy">Privacy policy</string>
     <string name="quran_text">Quran text</string>
     <string name="engine">Listening</string>
@@ -137,7 +137,7 @@
     <string name="skip">Skip</string>
     <string name="begin">Begin</string>
     <string name="guide_recite">Recite, and Rafiqi follows</string>
-    <string name="guide_recite_text">Tap Start and recite. A word turns green once you have said it, and red if something may be wrong. Your phone does the listening: your voice is not sent anywhere.</string>
+    <string name="guide_recite_text">Tap Start and recite. A word turns green once you have said it, and red if something may be wrong. Your phone does the listening: your voice is sent nowhere unless you ask for it.</string>
     <string name="guide_correct">You have the last word</string>
     <string name="guide_correct_text">Rafiqi can be wrong. Tap a red word if you said it right, or a green one if you made a mistake, even while you recite.</string>
     <string name="guide_today">Know what to recite today</string>
@@ -149,4 +149,17 @@
     <string name="guide_goal">A little every day</string>
     <string name="guide_goal_text">Choose a small goal, and a reminder if you like, for example after Fajr. You have one day of rest a week.</string>
     <string name="other_surahs">Other surahs</string>
+    <string name="improve">Help improve Rafiqi</string>
+    <string name="improve_note">Sends this recitation to the developer. First correct the words that Rafiqi judged wrongly.</string>
+    <string name="improve_sending">Sending…</string>
+    <string name="improve_sent">Sent. Thank you!</string>
+    <string name="improve_agree">Agree and send</string>
+    <string name="improve_adult">I am 18 or older, and this is my own voice.</string>
+    <string name="improve_text">This sends your recording to the developer of Rafiqi, with what Rafiqi marked and what you corrected. It is used to train Rafiqi\'s listening and to test it. Someone may listen to it.\n\n• You give no name, but a voice can be recognised.\n• It is kept in the European Union for two years at most. Training runs on a private copy at Kaggle, a Google service, which can be outside the Union. It is never published or sold.\n• Nothing is sent by itself, only the recitations you tap this button for. Mobile data may be used.\n• You can delete all you sent at the bottom of the Today page. What Rafiqi has learned by then stays.</string>
+    <string name="improve_failed">It didn\'t work. Check the internet and try again.</string>
+    <string name="improve_refused">It isn\'t possible right now. Try again later.</string>
+    <string name="sent_title">Recitations I sent</string>
+    <string name="sent_text">You can delete everything you sent from this phone. Before you uninstall Rafiqi, delete it here or keep this code: with it, you can ask for it to be deleted at Reiman.app@gmail.com.</string>
+    <string name="sent_delete">Delete all</string>
+    <string name="sent_deleted">Everything you sent was deleted.</string>
 </resources>
