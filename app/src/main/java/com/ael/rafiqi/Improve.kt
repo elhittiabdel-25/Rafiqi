@@ -140,8 +140,8 @@ internal fun SendToImprove(improve: Improve, recording: File, note: String) {
             { if (improve.code == null) asking = true else improve.send(recording, note) },
             Modifier.fillMaxWidth().heightIn(min = 48.dp), improve.state != Improve.State.Busy, RoundedCornerShape(16.dp),
         ) { Text(stringResource(if (improve.state == Improve.State.Busy) R.string.improve_sending else R.string.improve), color = colors.onBackground) }
-        Text(stringResource(R.string.improve_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Problem(improve)
+        Text(stringResource(R.string.improve_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
     if (asking) {
         var adult by rememberSaveable { mutableStateOf(false) }
