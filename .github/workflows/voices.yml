@@ -17,8 +17,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: node --test worker.test.mjs
       - run: npm install --no-save wrangler@4.177.0
-      - name: The storage is what the privacy policy says
+      - name: The keys work, and the storage is what the privacy policy says
         run: node check.mjs
       - run: |
           node -e 'console.log(JSON.stringify({ B2_KEY_ID: process.env.B2_KEY_ID, B2_APPLICATION_KEY: process.env.B2_APPLICATION_KEY }))' > "$RUNNER_TEMP/secrets.json"
-          npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json" | tee /tmp/deployed.txt
+      - name: A real sending and a real deletion, with noise
+        run: node live.mjs "$(grep -oE 'https://[a-z0-9.-]+workers.dev' /tmp/deployed.txt | head -1)"
