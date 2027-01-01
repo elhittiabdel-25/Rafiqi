@@ -73,7 +73,7 @@ The screen follows about half a second behind the voice; the model needs to hear
 | `Reminder.kt`, `Card.kt` | the daily notification, the picture to share |
 | `Listen.kt` | fetches and plays a reciter's ayah |
 | `Improve.kt` | sends a recitation to train and test the listening, when the user agrees and taps the button |
-| `voices/` | the program at Cloudflare that receives them. Before each training, copy the storage again and delete older copies, so that what users deleted is gone; keep some voices for tests only |
+| `voices/` | the program at Cloudflare that receives them and keeps them at Backblaze B2. Before each training, copy the storage again and delete older copies, so that what users deleted is gone; keep some voices for tests only |
 | `MainActivity.kt` | the screen; its texts are in `res/values`, `values-fr` and `values-ar` |
 | `assets/tilawa/tilawa-embedded.js` | the listening engine's script; Rafiqi's own check for mistakes is at the end |
 

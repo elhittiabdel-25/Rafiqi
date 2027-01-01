@@ -81,12 +81,16 @@ class Improve(private val scope: CoroutineScope, private val settings: SharedPre
             val size = sound.channel.size()
             val sending = key(recording, note)
             val text = "$note\nAgreed to the text of $AGREED, 18 or older.\n".toByteArray()
-            (request("PUT", "$name.txt", text.inputStream(), text.size.toLong()) && request("PUT", "$name.wav", sound, size)).also { if (it) sent = sending }
+            (request("PUT", "$name.txt", text.inputStream(), text.size.toLong()) == 201 && request("PUT", "$name.wav", sound, size) == 201).also { if (it) sent = sending }
         }
     }
 
     /** Deletes everything that was sent from this phone, and the agreement with it. */
-    fun forget() = ask { request("DELETE", "$server/$code").also { if (it) { keep(null); sent = "" } } }
+    fun forget() = ask {
+        var status: Int
+        do status = request("DELETE", "$server/$code") while (status == 202) // it deletes a part at a time
+        (status == 204).also { if (it) { keep(null); sent = "" } }
+    }
 
     fun calm() { if (state != State.Busy) state = State.Idle }
 
@@ -109,8 +113,8 @@ class Improve(private val scope: CoroutineScope, private val settings: SharedPre
         }
     }
 
-    /** Whether the server did it. */
-    private fun request(method: String, url: String, body: InputStream? = null, size: Long = 0): Boolean {
+    /** The server's answer: an HTTP status. */
+    private fun request(method: String, url: String, body: InputStream? = null, size: Long = 0): Int {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -121,7 +125,7 @@ class Improve(private val scope: CoroutineScope, private val settings: SharedPre
                 connection.setFixedLengthStreamingMode(size)
                 connection.outputStream.use { body.copyTo(it) }
             }
-            return connection.responseCode in 200..299
+            return connection.responseCode
         } finally {
             connection.disconnect()
         }

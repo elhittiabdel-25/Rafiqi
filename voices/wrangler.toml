@@ -3,11 +3,6 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-[[r2_buckets]]
-binding = "VOICES"
-bucket_name = "rafiqi-voices"
-jurisdiction = "eu" # the recordings stay in the European Union
-
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1"
