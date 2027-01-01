@@ -30,6 +30,15 @@ jobs:
           echo "${KEY#*.}" | tr -d ' \r\n' | base64 -d > "$UPLOAD_KEY_PATH"
           gradle :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
           rm "$UPLOAD_KEY_PATH"
+      - name: What Google Play installs on a phone in English has the Arabic texts
+        run: |
+          curl -fsSL -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo '{"supportedAbis":["arm64-v8a"],"supportedLocales":["en-US"],"screenDensity":420,"sdkVersion":34}' > /tmp/phone.json
+          java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/phone.apks --device-spec=/tmp/phone.json
+          unzip -q /tmp/phone.apks -d /tmp/phone; ls /tmp/phone/splits
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          for f in /tmp/phone/splits/*.apk; do "$AAPT" dump resources "$f"; done > /tmp/texts.txt
+          for text in "أهلًا بك في رفيقي" "Bienvenue dans Rafiqi" "Welcome to Rafiqi"; do grep -F "$text" /tmp/texts.txt || { echo "missing: $text"; exit 1; }; done
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,7 +46,7 @@ jobs:
           V=1.2.${{ github.run_number }}
           mv app/build/outputs/apk/release/app-release.apk Rafiqi-$V.apk
           mv app/build/outputs/bundle/release/app-release.aab Rafiqi-$V.aab
-          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "The app is in Arabic by default; English and French can be chosen inside." --target ${{ github.sha }}
+          gh release create v$V Rafiqi-$V.apk Rafiqi-$V.aab --title "Rafiqi $V" --notes "Installed from Google Play, the app is now really in Arabic: 1.2.14 came without its Arabic texts on phones in another language." --target ${{ github.sha }}
       # PLAY_SERVICE_ACCOUNT_JSON: the key of the Play Console service account that may release this app
       - name: Google Play
         if: inputs.play

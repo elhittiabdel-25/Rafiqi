@@ -50,6 +50,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    bundle { language { enableSplit = false } } // Google Play would install only the phone's language, and the app is in Arabic on every phone
     buildFeatures { compose = true }
     packaging { jniLibs { useLegacyPackaging = true } } // compressed native code: a third off the download
 }
