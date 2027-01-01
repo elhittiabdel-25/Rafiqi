@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: node --test worker.test.mjs
       - run: npm install --no-save wrangler@4.177.0
-      - name: The storage is what the privacy policy says
+      - name: The keys work, and the storage is what the privacy policy says
         run: node check.mjs
       - run: |
           node -e 'console.log(JSON.stringify({ B2_KEY_ID: process.env.B2_KEY_ID, B2_APPLICATION_KEY: process.env.B2_APPLICATION_KEY }))' > "$RUNNER_TEMP/secrets.json"
