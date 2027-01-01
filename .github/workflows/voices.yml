@@ -21,4 +21,6 @@ jobs:
         run: node check.mjs
       - run: |
           node -e 'console.log(JSON.stringify({ B2_KEY_ID: process.env.B2_KEY_ID, B2_APPLICATION_KEY: process.env.B2_APPLICATION_KEY }))' > "$RUNNER_TEMP/secrets.json"
-          npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json"
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/secrets.json" | tee /tmp/deployed.txt
+      - name: A real sending and a real deletion, with noise
+        run: node live.mjs "$(grep -oE 'https://[a-z0-9.-]+workers.dev' /tmp/deployed.txt | head -1)"
