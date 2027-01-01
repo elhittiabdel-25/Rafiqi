@@ -22,7 +22,16 @@ This is optional, and the app works the same without it. Versions up to 1.2.16 d
 - **Where:** in a private storage space at Backblaze, in the European Union (Amsterdam). It passes through Cloudflare, which, like any website, sees your internet address while you send; we use it only to refuse too many requests at once, and don't keep it. Training runs on private copies at Kaggle, a service of Google, which may be outside the European Union.
 - **How long:** two years at most, then it is deleted by itself.
 - We never publish it, sell it, or use it for anything else.
-- **Changing your mind:** "Recitations I sent", at the bottom of the Today page, deletes everything you sent from that phone. If you no longer have the app, send us the code shown there. Our private copies are deleted within 30 days. What a model has learned by then can't be taken out of it. You may also ask us for a copy of your recordings, or complain to your data protection authority.
+- **Changing your mind:** you can delete everything you sent, at any time, as explained just below. You may also ask us for a copy of your recordings, or complain to your data protection authority.
+
+## Deleting the recitations you sent
+
+1. In Rafiqi, open the Today page and scroll to the bottom.
+2. Tap "Recitations I sent", then "Delete all". Every recording sent from that phone, and the notes that went with it, are deleted at once from our storage.
+
+If you no longer have the app, write to Reiman.app@gmail.com with the code that "Recitations I sent" showed you. Without that code we can't tell which recordings are yours.
+
+Our private copies used for training are deleted within 30 days. What a model has learned by then can't be taken out of it.
 
 ## Hearing an ayah
 
